@@ -104,6 +104,14 @@ fn today() -> String {
     crate::now_iso()[..10].to_string()
 }
 
+fn yesterday() -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    crate::iso_from_unix(now - 86_400)[..10].to_string()
+}
+
 fn this_year() -> i32 {
     crate::now_iso()[..4].parse().unwrap_or(2026)
 }
@@ -209,8 +217,10 @@ impl Ruv {
 
     /// Fetches the catalogue from RÚV and saves it (the worker's `catalogue
     /// --refresh --incremental`): on the day of the last whole fetch only
-    /// series with new episodes are fetched again, otherwise everything.
-    /// Takes minutes. A fetch that finds nothing keeps the schedule.
+    /// series with new episodes are fetched again (ones that went out on air
+    /// yesterday or today, see [`schedule::fetch_catalogue`]), otherwise
+    /// everything. A whole fetch takes minutes. A fetch that finds nothing
+    /// keeps the schedule.
     pub async fn refresh(&self, progress: Option<schedule::Progress>) -> Result<(), String> {
         let _writing = self.inner.writing.lock().await;
         let today = today();
@@ -218,9 +228,18 @@ impl Ruv {
         let existing = (!current.is_empty() && current.date.as_deref() == Some(today.as_str()))
             .then(|| (*current).clone());
         let cache = self.imdb_cache().await;
-        let fetched =
-            schedule::fetch_catalogue(&self.inner.http, existing, &cache, this_year(), progress)
-                .await?;
+        // Yesterday too: a broadcast after midnight is in the day before's
+        // schedule, and an episode can reach the web after the day's whole fetch.
+        let aired_on = [yesterday(), today.clone()];
+        let fetched = schedule::fetch_catalogue(
+            &self.inner.http,
+            existing,
+            &cache,
+            this_year(),
+            &aired_on,
+            progress,
+        )
+        .await?;
         if fetched.is_empty() {
             return Err("RÚV listed no programmes".into());
         }
@@ -305,5 +324,78 @@ impl Ruv {
         tokio::task::spawn_blocking(move || search::search(&schedule, &query))
             .await
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::{FakeRuv, episode};
+
+    // RÚV's counts are all 1 now (checked 2026-12-06), so they can't say which
+    // series have new episodes; the broadcast schedule and the featured
+    // episode do.
+    #[tokio::test]
+    async fn incremental_refresh_fetches_series_that_aired_today() {
+        let data = tempfile::tempdir().unwrap();
+        let today = super::today();
+        let ruv = FakeRuv::new()
+            .item(episode("a1", "500", "Fréttir", 1, 1, "2026-12-05 19:00:00"))
+            .item(episode("b1", "600", "Annað", 1, 1, "2026-12-05 20:00:00"))
+            .featured_episodes(&[("500", "a1"), ("600", "b1")])
+            .broadcast("ruv", &today, &["500"])
+            .series_page(
+                "500",
+                "Fréttir",
+                &[
+                    ("a2", &format!("{today}T19:00:00")),
+                    ("a1", "2026-12-05T19:00:00"),
+                ],
+            )
+            .series_page(
+                "600",
+                "Annað",
+                &[
+                    ("b2", &format!("{today}T20:00:00")),
+                    ("b1", "2026-12-05T20:00:00"),
+                ],
+            )
+            .build(data.path());
+
+        ruv.refresh(None).await.unwrap();
+        let schedule = ruv.schedule();
+        assert!(
+            schedule.get("a2").is_some(),
+            "the series that aired is fetched again"
+        );
+        assert!(schedule.get("a1").is_some());
+        assert!(schedule.get("b1").is_some(), "the rest is kept");
+        assert!(
+            schedule.get("b2").is_none(),
+            "a series that didn't air isn't fetched: the refresh stays incremental"
+        );
+    }
+
+    #[tokio::test]
+    async fn incremental_refresh_fetches_series_whose_featured_episode_is_new() {
+        let data = tempfile::tempdir().unwrap();
+        let ruv = FakeRuv::new()
+            .item(episode(
+                "c1",
+                "700",
+                "Vefþættir",
+                1,
+                2,
+                "2026-12-01 12:00:00",
+            ))
+            .featured_episodes(&[("700", "c2")])
+            .series_page(
+                "700",
+                "Vefþættir",
+                &[("c2", "2026-12-06T12:00:00"), ("c1", "2026-12-01T12:00:00")],
+            )
+            .build(data.path());
+
+        ruv.refresh(None).await.unwrap();
+        assert!(ruv.schedule().get("c2").is_some());
     }
 }

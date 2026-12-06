@@ -8,7 +8,7 @@
 //! the keys anything reads; its image renditions and clips are most of the
 //! file and nothing uses them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -21,6 +21,13 @@ use super::py::{int_of, slice, str_of, strip, truthy};
 
 pub const FEATURED_URL: &str = "https://api.ruv.is/api/programs/featured/tv";
 pub const CATEGORY_URL: &str = "https://spilari.nyr.ruv.is/gql/";
+/// The broadcast channels whose schedules say which series aired.
+const CHANNELS: [&str; 2] = ["ruv", "ruv2"];
+
+/// `channel`'s broadcast schedule for `date` (`YYYY-MM-DD`).
+pub fn broadcast_url(channel: &str, date: &str) -> String {
+    format!("https://api.ruv.is/api/schedule/{channel}/{date}")
+}
 const CATEGORY_QUERY: &str = "query { Category(station: tv) { categories { programs { id title web_available_episodes } } } }";
 const MONTH_NAMES: [&str; 13] = [
     "", "jan", "feb", "mar", "apr", "maí", "jún", "júl", "ágú", "sep", "okt", "nóv", "des",
@@ -579,7 +586,7 @@ async fn programs(http: &Http) -> Result<Vec<Value>, String> {
             }
         }
     }
-    let featured: std::collections::HashSet<String> = data
+    let featured: HashSet<String> = data
         .iter()
         .filter_map(|p| p.get("id"))
         .map(str_of)
@@ -611,34 +618,99 @@ async fn programs(http: &Http) -> Result<Vec<Value>, String> {
 /// Progress of a refresh: programmes done and in all.
 pub type Progress = Arc<dyn Fn(usize, usize) + Send + Sync>;
 
-/// `getVodSchedule`: fetches the catalogue from RÚV. With `existing`, only
-/// series whose available episode count grew are fetched again (an
-/// incremental refresh); the rest is kept. A series that fails is skipped.
+/// Series ids that went out on RÚV or RÚV 2 on `dates` (`YYYY-MM-DD`) and can
+/// be watched on the web. A schedule that fails is left out, with a warning.
+async fn aired_series(http: &Http, dates: &[String]) -> HashSet<String> {
+    let mut sids = HashSet::new();
+    for date in dates {
+        for channel in CHANNELS {
+            let url = broadcast_url(channel, date);
+            let events = match http.get(&url, None).await.and_then(|r| {
+                if r.status == 200 {
+                    r.json()
+                } else {
+                    Err(format!("status {}", r.status))
+                }
+            }) {
+                Ok(body) => body.get("events").and_then(Value::as_array).cloned(),
+                Err(e) => {
+                    tracing::warn!("broadcast schedule {channel} {date}: {e}");
+                    continue;
+                }
+            };
+            for event in events.into_iter().flatten() {
+                if event.get("is_header").is_some_and(truthy)
+                    || !event.get("web_accessible").is_some_and(truthy)
+                {
+                    continue;
+                }
+                // The programme id is the series id the API's `program/<sid>`
+                // takes; `series` can be another (Fréttir: 30762 and 38522).
+                let id = event
+                    .pointer("/program/id")
+                    .or_else(|| event.get("series"))
+                    .filter(|v| !v.is_null());
+                if let Some(id) = id {
+                    sids.insert(str_of(id));
+                }
+            }
+        }
+    }
+    sids
+}
+
+/// `getVodSchedule`: fetches the catalogue from RÚV. With `existing`, an
+/// incremental refresh, the rest is kept and only these series are fetched
+/// again, of those the feeds list: ones not in `existing`, ones that went
+/// out on air on `aired_on` (dates), ones whose featured episode is new, and
+/// ones whose available episode count grew. RÚV's counts have all been 1 since late 2026, so the
+/// broadcast schedule is what finds most new episodes. A series that fails is
+/// skipped.
 pub async fn fetch_catalogue(
     http: &Http,
     existing: Option<Schedule>,
     imdb_cache: &ImdbCache,
     today_year: i32,
+    aired_on: &[String],
     progress: Option<Progress>,
 ) -> Result<Schedule, String> {
     let incremental = existing.is_some();
     let mut schedule = existing.unwrap_or_default();
     let programs = programs(http).await?;
-    let total = programs.len();
+    let aired = if incremental {
+        aired_series(http, aired_on).await
+    } else {
+        HashSet::new()
+    };
 
     let mut to_fetch = Vec::new();
+    let mut skipped = 0;
     for program in programs {
-        let sid = &program["id"];
+        let sid = str_of(&program["id"]);
+        let was_aired = aired.contains(&sid);
         if incremental {
-            let have = schedule.count_for(&str_of(sid));
+            let have = schedule.count_for(&sid);
             let available = program["web_available_episodes"].as_f64().unwrap_or(0.0);
-            if have > 0 && available <= have as f64 {
+            let featured_is_new = program
+                .pointer("/episodes/0/id")
+                .filter(|id| !id.is_null())
+                .is_some_and(|id| schedule.get(&str_of(id)).is_none());
+            if have > 0 && available <= have as f64 && !was_aired && !featured_is_new {
+                skipped += 1;
                 continue;
             }
         }
         to_fetch.push(program);
     }
-    let skipped = total - to_fetch.len();
+    // A series that aired but neither feed lists isn't fetched: the whole
+    // fetch leaves it out too, and RÚV often has no web page for it.
+    let total = skipped + to_fetch.len();
+    if incremental {
+        tracing::info!(
+            "incremental refresh: fetching {} series again, keeping {skipped}",
+            to_fetch.len()
+        );
+    }
     if let Some(p) = &progress {
         p(skipped, total);
     }

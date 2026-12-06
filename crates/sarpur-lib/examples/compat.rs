@@ -99,7 +99,7 @@ async fn main() {
         "catalogue" => {
             let http = http(&mut args);
             let cache = ImdbCache::new(Default::default(), false);
-            match schedule::fetch_catalogue(&http, None, &cache, 2026, None).await {
+            match schedule::fetch_catalogue(&http, None, &cache, 2026, &[], None).await {
                 Ok(s) => s.items().iter().cloned().for_each(&mut emit),
                 Err(_) => emit(json!({"error": true})),
             }

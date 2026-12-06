@@ -119,6 +119,52 @@ impl FakeRuv {
         self
     }
 
+    /// Serves a featured feed as RÚV sends it now: every count is 1, and each
+    /// programme carries one episode, `(sid, featured episode pid)`.
+    pub fn featured_episodes(mut self, sids: &[(&str, &str)]) -> FakeRuv {
+        let programs: Vec<Value> = sids
+            .iter()
+            .map(|(sid, pid)| {
+                json!({
+                    "id": sid.parse::<i64>().unwrap_or(0), "title": sid,
+                    "web_available_episodes": 1, "episodes": [{"id": pid}],
+                })
+            })
+            .collect();
+        let feed = json!({"panels": [{"programs": programs}]});
+        self.responses.push((
+            "GET".into(),
+            super::schedule::FEATURED_URL.into(),
+            200,
+            feed.to_string().into_bytes(),
+        ));
+        self
+    }
+
+    /// Serves `channel`'s broadcast schedule for `date` (`YYYY-MM-DD`): one
+    /// web-accessible event per series id.
+    pub fn broadcast(mut self, channel: &str, date: &str, sids: &[&str]) -> FakeRuv {
+        let events: Vec<Value> = sids
+            .iter()
+            .map(|sid| {
+                let id = sid.parse::<i64>().unwrap_or(0);
+                json!({
+                    "title": sid, "start_time": format!("{date}T19:00:00"),
+                    "is_header": false, "web_accessible": true, "series": id,
+                    "program": {"id": id, "title": sid},
+                })
+            })
+            .collect();
+        let body = json!({"channel": channel, "events": events});
+        self.responses.push((
+            "GET".into(),
+            super::schedule::broadcast_url(channel, date),
+            200,
+            body.to_string().into_bytes(),
+        ));
+        self
+    }
+
     /// Writes the items to `tvschedule.json` in `data_dir` (dated today, so a
     /// refresh is incremental) and returns a [`Ruv`] with them loaded.
     pub fn build(self, data_dir: &Path) -> Ruv {
