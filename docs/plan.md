@@ -32,7 +32,7 @@ Last updated: 2026-12-06.
 | **S3** port the worker to Rust | Done | Merged to `main`. No Python at run time. Criterion 18: `tools/diff/diff.py` on the fixtures (in CI until 2026-11-19, now run locally) and live by hand. See "S3" below. |
 | Follow downloads new episodes only | Done | Merged to `main`. A follow made in the UI skips what was on RÚV at that moment; "Also download earlier episodes" on the Following page turns that off. Tests in `follows/tests.rs`, `api.rs` and `e2e/ui.spec.ts`. Decision below. |
 | Back keeps the scroll position; category filter | Done | Released in `v0.2.1`. Back and Forward return to where the page was scrolled (`web/src/lib/page.ts`). A category can be ticked with the mouse again: the popup closed before the click landed. A Playwright test for each. |
-| Incremental refresh finds new episodes again | Done | Branch `fix/incremental-refresh`. RÚV's counts are all 1, so an intra-day refresh skipped every series. Now it fetches again the series that aired on RÚV or RÚV 2 yesterday or today, and those whose featured episode is new. Tests in `ruv/mod.rs`. Decision below. |
+| Incremental refresh finds new episodes again | Done | Released in `v0.2.2`. RÚV's counts are all 1, so an intra-day refresh skipped every series. Now it fetches again the series that aired on RÚV or RÚV 2 yesterday or today, and those whose featured episode is new. Tests in `ruv/mod.rs`. Decision below. |
 
 ### Decisions since approval
 
