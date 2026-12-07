@@ -1,8 +1,10 @@
 //! What ruvsarpur downloads next to a finished video:
 //!
-//! - **Subtitles** (both modes): each track as `<video>.<name>.vtt`, plus an
-//!   `.srt` converted from it (`downloadSubtitlesFiles`). A request can limit
-//!   the languages; `none` means no subtitles (`--subtitlelanguages`).
+//! - **Subtitles** (both modes): each track converted from RÚV's WebVTT and
+//!   written as `<video>.<name>.srt` (`downloadSubtitlesFiles`). Unlike
+//!   ruvsarpur, the `.vtt` isn't kept, and a track with no cues writes
+//!   nothing. A request can limit the languages; `none` means no subtitles
+//!   (`--subtitlelanguages`).
 //! - **Posters** (library mode only, `--plex`): for a movie, `poster.jpg` in
 //!   its folder; for an episode, its image as `<video>.jpg` and the series
 //!   poster as `poster.jpg` two folders up, never overwritten. Nothing is
@@ -65,9 +67,8 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Downloads `url` to `target` (via `<target>.part`). Only HTTP 200 counts,
-/// as ruvsarpur's `download_file`.
-async fn download(client: &reqwest::Client, url: &str, target: &Path) -> Result<Vec<u8>, String> {
+/// Fetches `url`. Only HTTP 200 counts, as ruvsarpur's `download_file`.
+async fn get(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
     let response = client
         .get(url)
         .send()
@@ -80,18 +81,29 @@ async fn download(client: &reqwest::Client, url: &str, target: &Path) -> Result<
         .bytes()
         .await
         .map_err(|e| e.without_url().to_string())?;
+    Ok(bytes.to_vec())
+}
+
+/// Writes `target` via `<target>.part`, so a failed write leaves no file.
+async fn write(target: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut part = target.as_os_str().to_owned();
     part.push(".part");
     let part = PathBuf::from(part);
-    let write = async {
-        tokio::fs::write(&part, &bytes).await?;
+    let result = async {
+        tokio::fs::write(&part, bytes).await?;
         tokio::fs::rename(&part, target).await
     };
-    if let Err(e) = write.await {
+    if let Err(e) = result.await {
         let _ = tokio::fs::remove_file(&part).await;
         return Err(e.to_string());
     }
-    Ok(bytes.to_vec())
+    Ok(())
+}
+
+/// Downloads `url` to `target` (via `<target>.part`).
+async fn download(client: &reqwest::Client, url: &str, target: &Path) -> Result<(), String> {
+    let bytes = get(client, url).await?;
+    write(target, &bytes).await
 }
 
 pub struct Request<'a> {
@@ -105,8 +117,7 @@ pub struct Request<'a> {
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Fetched {
-    /// Subtitle files written, `.srt` first, then any `.vtt` that has no
-    /// `.srt` (the order ruvsarpur's GUI listed them for browser downloads).
+    /// The `.srt` files written, in the plan's track order.
     pub subtitle_files: Vec<PathBuf>,
     pub posters: Vec<PathBuf>,
     pub warnings: Vec<String>,
@@ -114,38 +125,27 @@ pub struct Fetched {
 
 pub async fn fetch(req: Request<'_>) -> Fetched {
     let mut out = Fetched::default();
-    let mut srts = Vec::new();
-    let mut vtts_only = Vec::new();
     for (name, url) in selected(subtitle_tracks(req.plan), req.languages) {
-        let vtt = beside(req.video, &format!(".{name}.vtt"));
-        match download(req.client, &url, &vtt).await {
-            Ok(bytes) => {
-                let text = String::from_utf8_lossy(&bytes);
-                match subtitles::vtt_to_srt(&text) {
-                    Some(srt) => {
-                        let path = vtt.with_extension("srt");
-                        match tokio::fs::write(&path, srt).await {
-                            Ok(()) => srts.push(path),
-                            Err(e) => {
-                                out.warnings
-                                    .push(format!("Could not write {}: {e}", path.display()));
-                                vtts_only.push(vtt);
-                            }
-                        }
-                    }
-                    None => {
-                        out.warnings
-                            .push(format!("No subtitle cues in {}", vtt.display()));
-                        vtts_only.push(vtt);
-                    }
-                }
+        let path = beside(req.video, &format!(".{name}.srt"));
+        let vtt = match get(req.client, &url).await {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                out.warnings
+                    .push(format!("Could not download {name} subtitles: {e}"));
+                continue;
             }
+        };
+        let Some(srt) = subtitles::vtt_to_srt(&String::from_utf8_lossy(&vtt)) else {
+            out.warnings.push(format!("No subtitle cues in {name}"));
+            continue;
+        };
+        match write(&path, srt.as_bytes()).await {
+            Ok(()) => out.subtitle_files.push(path),
             Err(e) => out
                 .warnings
-                .push(format!("Could not download {name} subtitles: {e}")),
+                .push(format!("Could not write {}: {e}", path.display())),
         }
     }
-    out.subtitle_files = srts.into_iter().chain(vtts_only).collect();
 
     if let Some(root) = req.library_root {
         let images = &req.plan.images;
@@ -258,18 +258,19 @@ mod tests {
         })
         .await;
         let season = video.parent().unwrap();
-        assert_eq!(
-            got.subtitle_files,
-            [
-                season.join("Þáttur - s01e01.is.srt"),
-                season.join("Þáttur - s01e01.pl.vtt"),
-            ]
-        );
+        // Only SRT is kept: no `.vtt` is written, and a track with no cues
+        // (pl) writes nothing.
+        assert_eq!(got.subtitle_files, [season.join("Þáttur - s01e01.is.srt")]);
         assert_eq!(
             read(&season.join("Þáttur - s01e01.is.srt")),
             "1\n00:00:01,000 --> 00:00:02,000\nHalló\n\n"
         );
-        assert!(season.join("Þáttur - s01e01.is.vtt").is_file());
+        let vtts: Vec<_> = std::fs::read_dir(season)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "vtt" || e == "part"))
+            .collect();
+        assert!(vtts.is_empty(), "{vtts:?}");
         assert_eq!(got.warnings.len(), 2, "{:?}", got.warnings);
         assert_eq!(read(&season.join("Þáttur - s01e01.jpg")), "episode");
         assert_eq!(read(&root.join("Þáttur/poster.jpg")), "portrait");

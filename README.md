@@ -3,7 +3,7 @@
 A downloader for [RÚV](https://www.ruv.is)'s Sarpur, with a web UI. It is one Rust program: you browse RÚV's catalogue in the browser, and sarpur downloads episodes into a library that Plex can read.
 
 - **Browse and search** RÚV's catalogue by title, with posters, descriptions and expiry dates.
-- **Download to the library**, with the folder and file names Plex expects, MP4 tags, artwork and subtitles (RÚV's VTT, also converted to SRT).
+- **Download to the library**, with the folder and file names Plex expects, MP4 tags, artwork and subtitles (converted from RÚV's VTT to SRT).
 - **Download to the browser** instead, when you just want the file.
 - **Follow a show**: new episodes go to the library on a schedule, and new seasons are picked up. Earlier episodes come too if you ask for them.
 - **Refresh Plex** when downloads finish.

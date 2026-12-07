@@ -662,7 +662,10 @@ async fn downloads_fetch_extras_and_refresh_plex_once() {
     let stem = e1.file_stem().unwrap().to_string_lossy().into_owned();
     assert_eq!(stem, "Sería - s01e01");
     assert!(season.join(format!("{stem}.is.srt")).is_file());
-    assert!(season.join(format!("{stem}.is.vtt")).is_file());
+    assert!(
+        !season.join(format!("{stem}.is.vtt")).exists(),
+        "only SRT is kept"
+    );
     assert_eq!(
         std::fs::read_to_string(season.join(format!("{stem}.jpg"))).unwrap(),
         "/episode-e1"

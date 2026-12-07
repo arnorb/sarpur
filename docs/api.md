@@ -99,9 +99,9 @@ If the refresh fails (RÚV down), the run ends as a `warning` and the next one t
 }
 ```
 
-`files` is only filled for browser (`web`) downloads: the video, then its `.srt` subtitles, then any `.vtt` that has no `.srt`. `subtitleLanguages` is what the request asked for (`null`: all).
+`files` is only filled for browser (`web`) downloads: the video, then its `.srt` subtitles. `subtitleLanguages` is what the request asked for (`null`: all).
 
-After the video, a download fetches its subtitles as `<video>.<lang>.vtt` plus a converted `.srt` (both modes). Library downloads also fetch artwork: a movie's `poster.jpg` in its folder, an episode's image as `<video>.jpg` and the series `poster.jpg` two folders up (never overwritten); nothing goes in the category folder itself. Failures there are logged and don't fail the job. A library download that finds a matching file already on disk completes with the message `Already in the library` and runs no ffmpeg.
+After the video, a download fetches its subtitles and writes them as `<video>.<lang>.srt`, converted from RÚV's WebVTT (both modes); the `.vtt` isn't kept, and a track with no cues writes nothing. Library downloads also fetch artwork: a movie's `poster.jpg` in its folder, an episode's image as `<video>.jpg` and the series `poster.jpg` two folders up (never overwritten); nothing goes in the category folder itself. Failures there are logged and don't fail the job. A library download that finds a matching file already on disk completes with the message `Already in the library` and runs no ffmpeg.
 
 ## Library scan
 
