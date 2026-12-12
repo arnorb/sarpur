@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Check, Download, Library } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ContentType, Show } from "@/api/types";
-import { episodeStatus, PageHeader, Poster, SearchField, Segmented, StatusDot } from "@/components/common";
+import { episodeStatus, PageHeader, Poster, SearchField, StatusDot } from "@/components/common";
 import { useDownloadChoice } from "@/components/DownloadDialog";
 import { TYPE_NAV, TYPE_PATH, useBrowse } from "@/components/Layout";
 import { usePageTitle } from "@/lib/page";
@@ -10,12 +10,6 @@ import { appearedAt, formatDuration, relativeDay, relativeTime, seriesLabel, sub
 import { cn } from "@/lib/utils";
 import { isActive, useStore } from "@/store";
 
-type Range = "1" | "7" | "30";
-const RANGES: { value: Range; label: string }[] = [
-  { value: "1", label: "Today" },
-  { value: "7", label: "7 days" },
-  { value: "30", label: "30 days" },
-];
 const LANE_TITLE: Record<ContentType, string> = { show: "Shows", movie_or_docu: "Movies & documentaries", sport: "Sports" };
 const LANE_SIZE = 18;
 
@@ -23,24 +17,23 @@ const LANE_SIZE = 18;
 export function HomePage() {
   const { shows, showsLoading, catalogue } = useStore();
   const { setFilters, filters } = useBrowse();
-  const [range, setRange] = useState<Range>("7");
   const { choose, dialog } = useDownloadChoice();
   usePageTitle("Home");
 
   const lanes = useMemo(() => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
-    const since = start.getTime() - (Number(range) - 1) * 86_400_000;
+    // "New" counts the last 7 days; the lane shows the newest whatever their age.
+    const since = start.getTime() - 6 * 86_400_000;
     return TYPE_NAV.map(({ type }) => {
-      const recent = shows.filter((s) => s.contentType === type && appearedAt(s) >= since).sort((a, b) => appearedAt(b) - appearedAt(a));
-      return { type, total: recent.length, items: recent.slice(0, LANE_SIZE) };
+      const ofType = shows.filter((s) => s.contentType === type).sort((a, b) => appearedAt(b) - appearedAt(a));
+      return { type, fresh: ofType.filter((s) => appearedAt(s) >= since).length, items: ofType.slice(0, LANE_SIZE) };
     });
-  }, [shows, range]);
+  }, [shows]);
 
   return (
     <>
       <PageHeader title="Home" sub={catalogue?.loadedAt ? `Latest on RÚV · updated ${relativeTime(catalogue.loadedAt)}` : "Latest on RÚV"}>
-        <Segmented label="Time range" value={range} onChange={setRange} options={RANGES} />
         <SearchField />
       </PageHeader>
       <div className="flex flex-col gap-8 px-4 pb-8 pt-6 md:px-7">
@@ -51,7 +44,7 @@ export function HomePage() {
               <h2 id={`lane-${lane.type}`} className="text-[17px] font-semibold">
                 {LANE_TITLE[lane.type]}
               </h2>
-              <span className="rounded-full bg-track px-2 font-mono text-xs leading-5 text-slate-200">{lane.total} new</span>
+              {lane.fresh > 0 ? <span className="rounded-full bg-track px-2 font-mono text-xs leading-5 text-slate-200">{lane.fresh} new this week</span> : null}
               <Link
                 to={TYPE_PATH[lane.type]}
                 onClick={() => setFilters({ ...filters, sortBy: "firstAppearance", direction: "desc" })}
@@ -62,7 +55,7 @@ export function HomePage() {
             </div>
             {lane.items.length === 0 ? (
               <p className="rounded-[10px] border border-dashed border-line-strong px-4 py-6 text-sm text-slate-300">
-                Nothing new {range === "1" ? "today" : `in the last ${range} days`}.
+                Nothing here yet.
               </p>
             ) : (
               <ul aria-label={LANE_TITLE[lane.type]} className="strip -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1">
