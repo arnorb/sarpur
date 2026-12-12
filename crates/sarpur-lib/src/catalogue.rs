@@ -140,11 +140,18 @@ impl CatalogueItem {
         let first_appeared_at = episode
             .and_then(|e| opt_text(e, "firstrun"))
             .or_else(|| opt_text(value, "showtime"));
-        let slug = text(value, "slug");
-        let web_url = if slug.trim().is_empty() {
+        // RÚV's player page: /sjonvarp/spila/<programme slug>/<programme id>/<episode id>.
+        // Items saved before series_slug was kept fall back to the TV front page.
+        let series_slug = text(value, "series_slug");
+        let sid = text(value, "sid");
+        let web_url = if series_slug.trim().is_empty() || sid.trim().is_empty() {
             "https://www.ruv.is/sjonvarp".to_string()
         } else {
-            format!("https://www.ruv.is/sjonvarp/spila/{}/{pid}", slug.trim())
+            format!(
+                "https://www.ruv.is/sjonvarp/spila/{}/{}/{pid}",
+                series_slug.trim(),
+                sid.trim()
+            )
         };
         let categories = value
             .get("categories")
@@ -169,7 +176,7 @@ impl CatalogueItem {
             web_url,
             categories,
             pid,
-            sid: text(value, "sid"),
+            sid,
             title,
             series_title: text(value, "series_title"),
             showtime: text(value, "showtime"),
@@ -345,6 +352,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut show = episode("web1", "100", "Þáttur", 1, 2, "2026-11-07T19:35:00");
         show["portrait_image"] = json!("https://myndir.ruv.is/p.jpg");
+        show["series_slug"] = json!("thattur");
         show["series_image"] = json!("https://evil.example/s.jpg");
         show["subtitles"] = json!([{"name": "IS", "value": "https://x/is.vtt"}, {"name": "en", "value": "https://x/en.vtt"}]);
         let ruv = FakeRuv::new()
@@ -366,6 +374,16 @@ mod tests {
         assert_eq!(
             hits[0].poster_url.as_deref(),
             Some("/api/poster?url=https%3A%2F%2Fmyndir.ruv.is%2Fp.jpg")
+        );
+        // RÚV's player page for the episode; without the programme's slug,
+        // the TV front page.
+        assert_eq!(
+            hits[0].web_url,
+            "https://www.ruv.is/sjonvarp/spila/thattur/100/web1"
+        );
+        assert_eq!(
+            catalogue.get("mov1").unwrap().web_url,
+            "https://www.ruv.is/sjonvarp"
         );
         // The series image's host isn't allowed, and there is no episode image.
         assert_eq!(hits[0].wide_url, None);

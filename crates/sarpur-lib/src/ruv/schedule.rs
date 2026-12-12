@@ -472,6 +472,9 @@ pub async fn fetch_series(
             "eventid": req(&episode, "event", &ep_what)?,
             "rating": req(&episode, "rating", &ep_what)?,
             "slug": req(&episode, "slug", &ep_what)?,
+            // sarpur's own (not in ruvsarpur): the programme's slug, for its
+            // page on ruv.is (`tools/diff` leaves it out).
+            "series_slug": prog.get("slug").cloned().unwrap_or(Value::Null),
             "is_movie": is_movie,
             "is_sport": is_sport,
             "is_docu": is_docu,

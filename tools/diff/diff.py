@@ -131,11 +131,17 @@ def check_fuzz(live: bool) -> tuple[list[str], list[str]]:
 EPISODE_KEYS = ("description", "duration", "file_expires", "files", "firstrun", "id", "number", "title")
 
 
+# Item keys sarpur adds that ruvsarpur doesn't have.
+SARPUR_ONLY = {"series_slug"}
+
+
 def normal(item: dict) -> str:
     """An item as compared: `episode` cut to the keys sarpur keeps, and the
     subtitle tracks sorted (their order comes from a JSON object, which
     serde_json doesn't keep)."""
     item = dict(item)
+    for key in SARPUR_ONLY:
+        item.pop(key, None)
     if isinstance(item.get("episode"), dict):
         item["episode"] = {k: v for k, v in item["episode"].items() if k in EPISODE_KEYS}
     if isinstance(item.get("subtitles"), list):
