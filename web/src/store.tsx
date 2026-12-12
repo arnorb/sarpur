@@ -58,7 +58,8 @@ type Store = {
   download(shows: Show[], mode: DownloadMode, languages: string[], folder?: DirectoryHandle): Promise<void>;
   removeJob(job: Job): Promise<void>;
   retryJob(job: Job): Promise<void>;
-  clearFinished(): Promise<void>;
+  /** Removes every completed, or every cancelled, job from the queue. */
+  clearJobs(state: "completed" | "cancelled"): Promise<void>;
   allowRedownload(show: Show): Promise<void>;
   setMainAction(mode: DownloadMode): void;
   /** Shows a notice. `action` adds a button to it, named `label`. */
@@ -409,14 +410,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           fail(error, `Couldn't retry “${job.title}”`);
         }
       },
-      async clearFinished() {
-        // Completed only: failed and cancelled jobs keep their Retry button.
-        const done = jobs.filter((job) => job.state === "completed");
+      async clearJobs(state) {
+        // Completed or cancelled ones; failed jobs keep their Retry button.
+        const done = jobs.filter((job) => job.state === state);
         try {
           for (const job of done) await api.removeJob(job.id);
           setJobs((current) => current.filter((j) => !done.some((d) => d.id === j.id)));
         } catch (error) {
-          fail(error, "Couldn't clear the completed downloads");
+          fail(error, `Couldn't clear the ${state} downloads`);
         }
       },
       async allowRedownload(show) {

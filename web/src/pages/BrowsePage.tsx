@@ -2,7 +2,8 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { EpisodeActions, FollowButton, SubtitleBadges } from "@/components/common";
-import { type DownloadChoice, DownloadDialog } from "@/components/DownloadDialog";
+import type { DownloadMode } from "@/api/types";
+import { useDownloadChoice } from "@/components/DownloadDialog";
 import { useBrowse } from "@/components/Layout";
 import { savePosterColumns } from "@/lib/browser";
 import {
@@ -29,7 +30,7 @@ const CONTENT_LABEL: Record<string, string> = { show: "Shows", movie_or_docu: "M
 export function BrowsePage() {
   const { shows, showsLoading, query } = useStore();
   const { filters, setFilters, view, page, setPage, columns, setColumns } = useBrowse();
-  const [choice, setChoice] = useState<DownloadChoice | null>(null);
+  const { choose, dialog } = useDownloadChoice();
   const resultsRef = useRef<HTMLDivElement>(null);
   const categoriesRef = useRef<HTMLDetailsElement>(null);
   const heading = query ? `Search results for “${query}”` : (CONTENT_LABEL[filters.contentType] ?? "Catalogue");
@@ -165,7 +166,7 @@ export function BrowsePage() {
       ) : (
         <div className="space-y-6 rounded-lg border border-slate-800 bg-slate-900/60 p-3 md:p-4">
           {pageGroups.map((group) => (
-            <ListGroup key={group.sid} group={group} onChoose={(show, mode) => setChoice({ shows: [show], mode })} />
+            <ListGroup key={group.sid} group={group} onChoose={(show, mode) => choose([show], mode)} />
           ))}
         </div>
       )}
@@ -190,7 +191,7 @@ export function BrowsePage() {
         </nav>
       ) : null}
 
-      {choice ? <DownloadDialog choice={choice} onClose={() => setChoice(null)} /> : null}
+      {dialog}
     </>
   );
 }
@@ -272,4 +273,4 @@ function ListGroup({ group, onChoose }: { group: Group; onChoose: DownloadChoice
   );
 }
 
-type DownloadChoiceHandler = (show: Group["shows"][number], mode: DownloadChoice["mode"]) => void;
+type DownloadChoiceHandler = (show: Group["shows"][number], mode: DownloadMode) => void;

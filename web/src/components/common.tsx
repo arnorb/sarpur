@@ -101,7 +101,8 @@ export function FollowButton({ sid, followed, label, compact = false }: { sid: s
 }
 
 /** Download and Library buttons; the browser's main action comes first and
- * is the primary button. Shows progress while a job for the pid runs. */
+ * is the primary button, the other shows only its icon. Shows progress while
+ * a job for the pid runs. */
 export function EpisodeActions({ show, onChoose }: { show: Show; onChoose: (mode: DownloadMode) => void }) {
   const { mainAction, jobs, allowRedownload } = useStore();
   const job = jobs.find((j) => j.pid === show.pid && isActive(j));
@@ -120,8 +121,9 @@ export function EpisodeActions({ show, onChoose }: { show: Show; onChoose: (mode
           size="sm"
           onClick={() => onChoose(mode)}
           aria-label={`${mode === "web" ? "Download" : "Library"}: ${show.displayTitle}`}
+          title={index === 0 ? undefined : mode === "web" ? "Download to this computer" : "Download to library"}
           variant={index === 0 ? "default" : "secondary"}
-          className="relative h-8 overflow-hidden"
+          className={cn("relative h-8 overflow-hidden", index > 0 && "w-8 px-0")}
         >
           {job && job.mode === mode ? (
             <span
@@ -129,8 +131,8 @@ export function EpisodeActions({ show, onChoose }: { show: Show; onChoose: (mode
               style={{ width: `${Math.max(4, job.progress)}%` }}
             />
           ) : null}
-          {mode === "web" ? <Download className="mr-1.5 h-4 w-4" aria-hidden /> : <Library className="mr-1.5 h-4 w-4" aria-hidden />}
-          {mode === "web" ? "Download" : "Library"}
+          {mode === "web" ? <Download className={cn("h-4 w-4", index === 0 && "mr-1.5")} aria-hidden /> : <Library className={cn("h-4 w-4", index === 0 && "mr-1.5")} aria-hidden />}
+          {index === 0 ? (mode === "web" ? "Download" : "Library") : null}
         </Button>
       ))}
     </div>

@@ -3,7 +3,8 @@ import { ArrowLeft, Download, ExternalLink, Library } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { EpisodeActions, FollowButton, SubtitleBadges } from "@/components/common";
-import { type DownloadChoice, DownloadDialog } from "@/components/DownloadDialog";
+import type { DownloadMode } from "@/api/types";
+import { useDownloadChoice } from "@/components/DownloadDialog";
 import { CONTENT_LABEL, episodeDescription, episodeMeta, groupBySid, groupDescription, groupFollowed, groupPoster, groupTitle, groupType } from "@/lib/shows";
 import { usePageTitle } from "@/lib/page";
 import { count } from "@/lib/utils";
@@ -15,7 +16,7 @@ export function SeriesPage() {
   const { shows, showsLoading, mainAction } = useStore();
   const group = useMemo(() => groupBySid(shows.filter((s) => s.sid === sid))[0] ?? null, [shows, sid]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [choice, setChoice] = useState<DownloadChoice | null>(null);
+  const { choose, dialog } = useDownloadChoice();
   const [posterFailed, setPosterFailed] = useState(false);
   useEffect(() => setSelected(new Set()), [sid]);
   usePageTitle(group ? groupTitle(group) : "Series");
@@ -43,7 +44,7 @@ export function SeriesPage() {
   const description = groupDescription(group);
   const single = type === "movie_or_docu" ? group.shows[0] : null;
   const chosen = group.shows.filter((s) => selected.has(s.pid));
-  const batchModes: DownloadChoice["mode"][] = mainAction === "library" ? ["library", "web"] : ["web", "library"];
+  const batchModes: DownloadMode[] = mainAction === "library" ? ["library", "web"] : ["web", "library"];
 
   return (
     <section className="max-w-6xl space-y-4" aria-labelledby="series-title">
@@ -93,7 +94,7 @@ export function SeriesPage() {
                   {episodeDescription(single)}
                 </p>
               ) : null}
-              <EpisodeActions show={single} onChoose={(mode) => setChoice({ shows: [single], mode })} />
+              <EpisodeActions show={single} onChoose={(mode) => choose([single], mode)} />
             </div>
           ) : description ? (
             <section className="mb-4 rounded-md border border-slate-800 bg-slate-900 p-3">
@@ -123,7 +124,7 @@ export function SeriesPage() {
                     disabled={chosen.length === 0}
                     variant={index === 0 ? "default" : "secondary"}
                     className="h-8"
-                    onClick={() => setChoice({ shows: chosen, mode })}
+                    onClick={() => choose(chosen, mode)}
                   >
                     {mode === "web" ? <Download className="mr-2 h-4 w-4" aria-hidden /> : <Library className="mr-2 h-4 w-4" aria-hidden />}
                     {mode === "web" ? "Download selected" : "Add selected to library"}
@@ -159,7 +160,7 @@ export function SeriesPage() {
                         </p>
                       ) : null}
                     </div>
-                    <EpisodeActions show={show} onChoose={(mode) => setChoice({ shows: [show], mode })} />
+                    <EpisodeActions show={show} onChoose={(mode) => choose([show], mode)} />
                   </li>
                 ))}
               </ul>
@@ -168,7 +169,7 @@ export function SeriesPage() {
         </div>
       </div>
 
-      {choice ? <DownloadDialog choice={choice} onClose={() => setChoice(null)} /> : null}
+      {dialog}
     </section>
   );
 }

@@ -57,17 +57,72 @@ test("download dialog by keyboard; Escape closes it and focus returns", async ({
   await expect(dialog).toBeHidden();
   await expect(download).toBeFocused();
 
-  // Queue a library download by keyboard; the dry run completes it.
+  // A library download is queued at once, with every subtitle language the
+  // episode has (only Icelandic here); the dry run completes it.
   await tabTo(page, page.getByRole("button", { name: "Library: Ófærð s01e03" }));
+  const queued = page.waitForRequest((r) => r.url().endsWith("/api/downloads") && r.method() === "POST");
   await page.keyboard.press("Enter");
-  const library = page.getByRole("dialog", { name: "Download to library" });
-  await tabTo(page, library.getByRole("button", { name: "Download to library" }));
-  await page.keyboard.press("Enter");
+  expect((await queued).postDataJSON()).toMatchObject({ pid: "a3", mode: "library", subtitleLanguages: ["is"] });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   // The queue starts collapsed so it doesn't cover the page; open it.
   await page.getByRole("button", { name: /^Downloads/ }).click();
   const queue = page.getByRole("complementary", { name: "Download queue" });
   await expect(page.getByRole("button", { name: "Close the download queue" })).toBeFocused();
   await expect(queue.getByText("Completed", { exact: true })).toBeVisible();
+});
+
+test("the main episode button has a label, the other only its icon", async ({ page }) => {
+  await open(page, "/title/100");
+  const download = page.getByRole("button", { name: "Download: Ófærð s01e03" });
+  const library = page.getByRole("button", { name: "Library: Ófærð s01e03" });
+  await expect(download).toHaveText("Download");
+  await expect(library).toHaveText("");
+  await expect(library).toHaveAttribute("title", "Download to library");
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("radio", { name: "Download to library" }).check();
+  await page.goBack();
+  await expect(library).toHaveText("Library");
+  await expect(download).toHaveText("");
+  await expect(download).toHaveAttribute("title", "Download to this computer");
+});
+
+test("cancelled downloads can be cleared from the queue", async ({ page }) => {
+  const job = (id: string, state: string) => ({
+    id,
+    clientId: null,
+    pid: id,
+    title: `Ófærð ${id}`,
+    mode: "library",
+    priority: "interactive",
+    state,
+    progress: 40,
+    message: null,
+    finalPath: null,
+    files: [],
+    ffmpegExit: null,
+    error: null,
+    subtitleLanguages: [],
+    createdAt: "2026-12-12T10:00:00Z",
+    startedAt: null,
+    finishedAt: null,
+  });
+  const removed: string[] = [];
+  await page.route("**/api/jobs", (route) => route.fulfill({ json: { jobs: [job("x1", "cancelled"), job("x2", "cancelled"), job("x3", "failed")] } }));
+  await page.route("**/api/jobs/*", (route) => {
+    removed.push(route.request().url().split("/").pop()!);
+    return route.fulfill({ json: { removed: true, job: null } });
+  });
+  await open(page);
+  await page.getByRole("button", { name: /^Downloads/ }).click();
+  const queue = page.getByRole("complementary", { name: "Download queue" });
+  await expect(queue.getByText("Stopped before it finished.")).toHaveCount(2);
+  await queue.getByRole("button", { name: "Clear cancelled" }).click();
+  await expect(queue.getByText("Stopped before it finished.")).toHaveCount(0);
+  await expect(queue.getByRole("button", { name: "Clear cancelled" })).toHaveCount(0);
+  // The failed one stays, with its Retry button.
+  await expect(queue.getByRole("button", { name: "Retry" })).toHaveCount(1);
+  expect(removed.sort()).toEqual(["x1", "x2"]);
 });
 
 test("Follow by keyboard from a poster, then on the Following page", async ({ page }) => {

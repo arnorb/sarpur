@@ -36,7 +36,7 @@ function loadOpen(): boolean {
 }
 
 export function DownloadQueue() {
-  const { jobs, removeJob, retryJob, clearFinished } = useStore();
+  const { jobs, removeJob, retryJob, clearJobs } = useStore();
   // Collapsed unless this browser opened it last time: the open panel covers
   // the bottom right of the page (the episode buttons, Next).
   const [open, setOpenState] = useState(loadOpen);
@@ -64,6 +64,7 @@ export function DownloadQueue() {
   if (jobs.length === 0) return null;
   const active = jobs.filter(isActive).length;
   const completed = jobs.filter((job) => job.state === "completed").length;
+  const cancelled = jobs.filter((job) => job.state === "cancelled").length;
 
   if (!open) {
     return (
@@ -78,7 +79,7 @@ export function DownloadQueue() {
       aria-label="Download queue"
       className="fixed bottom-4 right-4 z-40 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
     >
-      <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-800 px-4 py-3">
         <div>
           <h2 ref={headingRef} tabIndex={-1} className="rounded text-sm font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
             Download queue
@@ -95,10 +96,23 @@ export function DownloadQueue() {
               className="h-8 px-2 text-xs"
               onClick={async () => {
                 headingRef.current?.focus();
-                await clearFinished();
+                await clearJobs("completed");
               }}
             >
               Clear completed
+            </Button>
+          ) : null}
+          {cancelled > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 px-2 text-xs"
+              onClick={async () => {
+                headingRef.current?.focus();
+                await clearJobs("cancelled");
+              }}
+            >
+              Clear cancelled
             </Button>
           ) : null}
           <Button

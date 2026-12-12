@@ -35,6 +35,7 @@ Last updated: 2026-12-12.
 | Incremental refresh finds new episodes again | Done | Released in `v0.2.2`. RÚV's counts are all 1, so an intra-day refresh skipped every series. Now it fetches again the series that aired on RÚV or RÚV 2 yesterday or today, and those whose featured episode is new. Tests in `ruv/mod.rs`. Decision below. |
 | Subtitles: SRT only | Done | Released in `v0.2.3`. Downloads write only `<video>.<lang>.srt`; the `.vtt` from RÚV isn't kept, and a track with no cues writes nothing. Tests in `extras.rs` and `follows/tests.rs`. |
 | Settings page | Done | On `main`, not released. Settings is a page (`/settings`) with every section shown at once, not a dialog with tabs; links to a section use its id (`/settings#automatic-downloads`). The default download folder shows only in browsers that can pick a folder. Playwright tests in `e2e/ui.spec.ts`. |
+| Library downloads without the dialog | Done | On `main`, not released. "Library" queues at once with every subtitle language the episode has; only "Download" (to this computer) opens the dialog. The secondary episode button shows only its icon. The queue can clear cancelled downloads. Playwright tests in `e2e/ui.spec.ts`. |
 
 ### Decisions since approval
 
