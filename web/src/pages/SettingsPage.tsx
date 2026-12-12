@@ -47,7 +47,7 @@ export function SettingsPage() {
           Settings
         </h1>
         <nav aria-label="Settings sections" className="min-w-0 flex-1">
-          <ul className="flex flex-wrap gap-x-5 gap-y-1">
+          <ul className="flex flex-wrap gap-x-8 gap-y-1">
             {SECTIONS.map(({ id, title }) => (
               <li key={id}>
                 <Link
@@ -89,7 +89,7 @@ function SettingsSection({ id, title, Body }: { id: Section; title: string; Body
     <section aria-labelledby={id} className="py-6">
       <div className="max-w-3xl">
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 id={id} tabIndex={-1} className="scroll-mt-32 text-base font-semibold text-slate-100 focus:outline-none md:scroll-mt-24">
+          <h2 id={id} tabIndex={-1} className="scroll-mt-40 text-base font-semibold text-slate-100 focus:outline-none md:scroll-mt-24">
             {title}
           </h2>
           {/* Always in the document, so screen readers announce each change. */}
