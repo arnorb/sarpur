@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Settings } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { ContentType } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -240,12 +240,17 @@ function Sidebar() {
           Downloads
           <NavCount strong>{active > 0 ? active : null}</NavCount>
         </button>
-        <NavLink to="/settings" className={({ isActive }) => navItem(isActive)}>
+        {/* On a phone the rail is one row: Settings stays in it. */}
+        <NavLink to="/settings" className={({ isActive }) => cn(navItem(isActive), "md:hidden")}>
           Settings
         </NavLink>
       </nav>
 
       <StatusCard />
+      <NavLink to="/settings" className={({ isActive }) => cn(navItem(isActive), "-mt-2 hidden md:flex")}>
+        <Settings className="h-4 w-4" aria-hidden />
+        Settings
+      </NavLink>
     </aside>
   );
 }

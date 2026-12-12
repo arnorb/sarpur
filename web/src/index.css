@@ -6,50 +6,63 @@
 @import "@fontsource/ibm-plex-mono/500.css";
 @import "tailwindcss";
 
-/* Safn: a dark green-black ground with one mint accent. The slate and sky
-   scales are remapped to it, so every existing utility takes the look:
-   slate = the ground and text greys, sky = the accent. */
+/* Blue and white on black. The Tailwind scales the code uses are remapped
+   here, so every utility takes the look: slate = neutral greys from black to
+   white, sky = the blue accent, and rose, amber and violet (the banners)
+   = black with a blue or white edge. */
 @theme {
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
 
-  --color-slate-50: #f3f6f5;
-  --color-slate-100: #e6ece9;
-  --color-slate-200: #d3dcd8;
-  --color-slate-300: #a6b2ae;
-  --color-slate-400: #8e9a96;
-  --color-slate-500: #3a4743;
-  --color-slate-600: #2f3b37;
-  --color-slate-700: #26302d;
-  --color-slate-800: #1c2624;
-  --color-slate-900: #141a19;
-  --color-slate-950: #101413;
+  --color-slate-50: #ffffff;
+  --color-slate-100: #ffffff;
+  --color-slate-200: #ededed;
+  --color-slate-300: #c4c4c4;
+  --color-slate-400: #a3a3a3;
+  --color-slate-500: #4a4a4a;
+  --color-slate-600: #3a3a3a;
+  --color-slate-700: #2c2c2c;
+  --color-slate-800: #1f1f1f;
+  --color-slate-900: #141414;
+  --color-slate-950: #0a0a0a;
 
-  --color-sky-100: #c9f5e4;
-  --color-sky-200: #7be3be;
-  --color-sky-300: #7be3be;
-  --color-sky-400: #7be3be;
-  --color-sky-500: #7be3be;
-  --color-sky-600: #4fb892;
-  --color-sky-700: #2f8a6b;
-  --color-sky-950: #16302a;
+  --color-sky-100: #cfe6ff;
+  --color-sky-200: #3b9eff;
+  --color-sky-300: #3b9eff;
+  --color-sky-400: #3b9eff;
+  --color-sky-500: #3b9eff;
+  --color-sky-600: #1f7fe0;
+  --color-sky-700: #1660b0;
+  --color-sky-950: #0a0a0a;
 
-  /* Named roles from the design. */
-  --color-ground: #101413;
-  --color-rail: #0b0e0d;
-  --color-panel: #141a19;
-  --color-field: #161d1b;
-  --color-raised: #1c2624;
-  --color-line: #1f2725;
-  --color-line-strong: #2a3532;
-  --color-track: #26302d;
-  --color-accent: #7be3be;
-  --color-accent-hover: #a9f0d6;
-  --color-accent-soft: #16302a;
-  --color-partial: #e8c468;
-  --color-busy: #7bb8e3;
-  --color-missing: #f2a07b;
-  --color-idle: #4a5652;
+  --color-rose-100: #ffffff;
+  --color-rose-200: #ffffff;
+  --color-rose-500: #ffffff;
+  --color-rose-950: #0a0a0a;
+  --color-amber-100: #ffffff;
+  --color-amber-200: #3b9eff;
+  --color-amber-500: #3b9eff;
+  --color-amber-950: #0a0a0a;
+  --color-violet-100: #ffffff;
+  --color-violet-500: #3b9eff;
+  --color-violet-950: #0a0a0a;
+
+  /* Named roles. */
+  --color-ground: #000000;
+  --color-rail: #000000;
+  --color-panel: #0d0d0d;
+  --color-field: #111111;
+  --color-raised: #1c1c1c;
+  --color-line: #222222;
+  --color-line-strong: #333333;
+  --color-track: #2a2a2a;
+  --color-accent: #3b9eff;
+  --color-accent-hover: #7cc0ff;
+  --color-accent-soft: #0a1e33;
+  --color-partial: #3b9eff;
+  --color-busy: #ffffff;
+  --color-missing: #ffffff;
+  --color-idle: #555555;
 }
 
 :root {

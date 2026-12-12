@@ -87,7 +87,7 @@ test("the main episode button has a label, the other only its icon", async ({ pa
   await expect(download).toHaveAttribute("title", "Download to this computer");
 });
 
-test("cancelled downloads can be cleared from the queue", async ({ page }) => {
+test("each download has an X, and Clear asks before stopping active ones", async ({ page }) => {
   const job = (id: string, state: string) => ({
     id,
     clientId: null,
@@ -107,22 +107,46 @@ test("cancelled downloads can be cleared from the queue", async ({ page }) => {
     startedAt: null,
     finishedAt: null,
   });
-  const removed: string[] = [];
-  await page.route("**/api/jobs", (route) => route.fulfill({ json: { jobs: [job("x1", "cancelled"), job("x2", "cancelled"), job("x3", "failed")] } }));
+  const deleted: string[] = [];
+  await page.route("**/api/jobs", (route) =>
+    route.fulfill({ json: { jobs: [job("x1", "cancelled"), job("x2", "completed"), job("x3", "failed"), job("x4", "queued")] } }),
+  );
   await page.route("**/api/jobs/*", (route) => {
-    removed.push(route.request().url().split("/").pop()!);
+    const id = route.request().url().split("/").pop()!;
+    const first = !deleted.includes(id);
+    deleted.push(id);
+    // A queued job is cancelled by the first DELETE and removed by the next.
+    if (id === "x4" && first) return route.fulfill({ json: { removed: false, job: job("x4", "cancelled") } });
     return route.fulfill({ json: { removed: true, job: null } });
   });
   await open(page);
   await page.getByRole("button", { name: /^Downloads/ }).click();
   const queue = page.getByRole("complementary", { name: "Download queue" });
-  await expect(queue.getByText("Stopped before it finished.")).toHaveCount(2);
-  await queue.getByRole("button", { name: "Clear cancelled" }).click();
-  await expect(queue.getByText("Stopped before it finished.")).toHaveCount(0);
-  await expect(queue.getByRole("button", { name: "Clear cancelled" })).toHaveCount(0);
-  // The failed one stays, with its Retry button.
-  await expect(queue.getByRole("button", { name: "Retry" })).toHaveCount(1);
-  expect(removed.sort()).toEqual(["x1", "x2"]);
+  await expect(queue.getByRole("listitem")).toHaveCount(4);
+
+  // The X removes a finished download; an active one's X stops it.
+  await queue.getByRole("button", { name: "Remove Ófærð x1" }).click();
+  await expect(queue.getByRole("listitem")).toHaveCount(3);
+  await expect(queue.getByRole("button", { name: "Stop Ófærð x4" })).toBeVisible();
+
+  // Clear asks first while something is active; Cancel keeps everything.
+  await queue.getByRole("button", { name: "Clear", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "1 download is still in progress" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(queue.getByRole("listitem")).toHaveCount(3);
+
+  // Clear finished leaves the active one.
+  await queue.getByRole("button", { name: "Clear", exact: true }).click();
+  await dialog.getByRole("button", { name: "Clear finished" }).click();
+  await expect(queue.getByRole("listitem")).toHaveCount(1);
+  expect(deleted.sort()).toEqual(["x1", "x2", "x3"]);
+
+  // Stop and clear all empties the list.
+  await queue.getByRole("button", { name: "Clear", exact: true }).click();
+  await dialog.getByRole("button", { name: "Stop and clear all" }).click();
+  await expect(queue.getByRole("listitem")).toHaveCount(0);
+  expect(deleted.filter((id) => id === "x4")).toHaveLength(2);
 });
 
 test("Follow by keyboard from a poster, then on the Following page", async ({ page }) => {

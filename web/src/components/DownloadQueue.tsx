@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronUp, RotateCcw, X } from "lucide-react";
 import type { Job } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { Meter, Segmented, type Tone } from "@/components/common";
+import { Meter, ModalDialog, type Tone } from "@/components/common";
 import { useBrowse } from "@/components/Layout";
 import { cn } from "@/lib/utils";
 import { isActive, useStore } from "@/store";
@@ -22,14 +22,6 @@ const STATE_TONE: Record<Job["state"], Tone> = {
   cancelled: "idle",
 };
 
-type Tab = "all" | "active" | "done" | "failed";
-const IN_TAB: Record<Tab, (job: Job) => boolean> = {
-  all: () => true,
-  active: isActive,
-  done: (job) => job.state === "completed",
-  failed: (job) => job.state === "failed" || job.state === "cancelled",
-};
-
 /**
  * The downloads, docked at the bottom of the page. Closed, it shows a line
  * with what is downloading now (nothing when nothing is); open, every job.
@@ -37,7 +29,7 @@ const IN_TAB: Record<Tab, (job: Job) => boolean> = {
 export function DownloadDock() {
   const { jobs, removeJob, retryJob, clearJobs } = useStore();
   const { queueOpen: open, setQueueOpen } = useBrowse();
-  const [tab, setTab] = useState<Tab>("all");
+  const [confirming, setConfirming] = useState(false);
   const openRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -60,15 +52,11 @@ export function DownloadDock() {
 
   const active = jobs.filter(isActive);
   const running = jobs.filter((j) => j.state === "running");
-  const completed = jobs.filter((j) => j.state === "completed").length;
-  const cancelled = jobs.filter((j) => j.state === "cancelled").length;
-  const counts: Record<Tab, number> = {
-    all: jobs.length,
-    active: active.length,
-    done: completed,
-    failed: jobs.filter(IN_TAB.failed).length,
+  const clear = async (stopActive: boolean) => {
+    setConfirming(false);
+    headingRef.current?.focus();
+    await clearJobs(stopActive);
   };
-  const shown = jobs.filter(IN_TAB[tab]);
 
   if (!open) {
     if (active.length === 0) return null;
@@ -100,49 +88,17 @@ export function DownloadDock() {
   return (
     <aside
       aria-label="Download queue"
-      className="sticky bottom-0 z-20 mx-0 flex max-h-[70dvh] flex-col border border-b-0 border-line-strong bg-panel shadow-[0_-12px_32px_rgba(0,0,0,0.35)] md:mx-7 md:rounded-t-xl"
+      className="sticky bottom-0 z-20 mx-0 flex max-h-[50dvh] flex-col border border-b-0 border-line-strong bg-panel shadow-[0_-12px_32px_rgba(0,0,0,0.5)] md:mx-7 md:rounded-t-xl"
     >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line-strong px-4 py-2.5">
+      <div className="flex items-center gap-3 border-b border-line-strong py-1.5 pl-4 pr-2">
         <h2 ref={headingRef} tabIndex={-1} className="rounded text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
           Downloads
+          {jobs.length > 0 ? <span className="ml-2 font-mono text-xs font-normal text-slate-400">{active.length > 0 ? `${active.length} active · ${jobs.length}` : jobs.length}</span> : null}
         </h2>
-        <Segmented
-          label="Show downloads"
-          size="sm"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "all", label: `All ${counts.all}` },
-            { value: "active", label: `Active ${counts.active}` },
-            { value: "done", label: `Done ${counts.done}` },
-            { value: "failed", label: `Stopped ${counts.failed}` },
-          ]}
-        />
         <div className="ml-auto flex items-center gap-1">
-          {completed > 0 ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2 text-xs"
-              onClick={async () => {
-                headingRef.current?.focus();
-                await clearJobs("completed");
-              }}
-            >
-              Clear completed
-            </Button>
-          ) : null}
-          {cancelled > 0 ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2 text-xs"
-              onClick={async () => {
-                headingRef.current?.focus();
-                await clearJobs("cancelled");
-              }}
-            >
-              Clear cancelled
+          {jobs.length > 0 ? (
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => (active.length > 0 ? setConfirming(true) : void clear(false))}>
+              Clear
             </Button>
           ) : null}
           <Button
@@ -152,80 +108,98 @@ export function DownloadDock() {
             aria-expanded
             aria-label="Close the download queue"
             title="Close; downloads continue in the background"
-            className="h-8 w-8 p-0"
+            className="h-7 w-7 p-0"
             onClick={() => setOpen(false)}
           >
             <X className="h-4 w-4" aria-hidden />
           </Button>
         </div>
       </div>
-      {shown.length === 0 ? (
-        <p className="px-4 py-4 text-sm text-slate-300">{jobs.length === 0 ? "Nothing downloaded yet. Use Library or Download on an episode." : "Nothing here."}</p>
+      {jobs.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-slate-300">Nothing downloaded yet. Use Library or Download on an episode.</p>
       ) : (
-        <ul className="overflow-y-auto overscroll-contain px-4 pb-2.5 pt-1">
-          {shown.map((job) => (
-            <li key={job.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line py-2.5 last:border-b-0">
-              <div className="min-w-0 flex-1 basis-56">
-                <p lang="is" className="wrap-anywhere hyphens-auto text-sm font-medium">
+        <ul className="overflow-y-auto overscroll-contain px-4">
+          {jobs.map((job) => (
+            <li key={job.id} className="flex items-center gap-3 border-b border-line py-1.5 last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <p lang="is" className="truncate text-sm" title={job.title}>
                   {job.title}
+                  <span className="ml-2 font-mono text-[11px] text-slate-400">
+                    {job.mode === "library" ? "Library" : "This computer"}
+                    {job.priority === "scheduled" ? " · followed" : ""}
+                  </span>
                 </p>
-                <p className="font-mono text-xs text-slate-300">
-                  {job.mode === "library" ? "Library" : "This computer"}
-                  {job.priority === "scheduled" ? " · followed" : ""}
-                </p>
+                <JobNote job={job} />
               </div>
-              <div className="min-w-24 flex-1 basis-40">
-                <Meter value={job.progress} tone={STATE_TONE[job.state]} label={`${job.title} progress`} />
-              </div>
-              <span className={cn("w-28 text-right font-mono text-xs", job.state === "failed" ? "text-missing" : "text-slate-200")}>
+              {isActive(job) ? (
+                <div className="hidden w-28 sm:block">
+                  <Meter value={job.progress} tone={STATE_TONE[job.state]} label={`${job.title} progress`} />
+                </div>
+              ) : null}
+              <span className={cn("w-24 shrink-0 text-right font-mono text-xs", job.state === "failed" ? "font-semibold text-missing" : job.state === "completed" ? "text-accent" : "text-slate-300")}>
                 {STATE_LABEL[job.state]}
                 {job.state === "running" ? ` ${Math.round(job.progress)}%` : ""}
               </span>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center">
                 {job.state === "failed" || job.state === "cancelled" ? (
-                  <Button variant="secondary" size="sm" className="h-8 px-2.5 text-xs" onClick={() => void retryJob(job)}>
-                    <RotateCcw className="mr-1 h-3.5 w-3.5" aria-hidden />
-                    Retry
+                  <Button variant="ghost" size="sm" aria-label={`Retry ${job.title}`} title="Retry" className="h-7 w-7 p-0" onClick={() => void retryJob(job)}>
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden />
                   </Button>
                 ) : null}
-                {isActive(job) ? (
-                  <Button variant="ghost" size="sm" aria-label={`Stop ${job.title}`} title="Stop" className="h-8 w-8 p-0" onClick={() => void removeJob(job)}>
-                    <X className="h-4 w-4" aria-hidden />
-                  </Button>
-                ) : null}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={isActive(job) ? `Stop ${job.title}` : `Remove ${job.title}`}
+                  title={isActive(job) ? "Stop" : "Remove from the list"}
+                  className="h-7 w-7 p-0"
+                  onClick={() => void removeJob(job)}
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </Button>
               </div>
-              <JobNote job={job} />
             </li>
           ))}
         </ul>
       )}
+      {confirming ? (
+        <ModalDialog onClose={() => setConfirming(false)} labelledBy="clear-title" className="w-[calc(100%-2rem)] max-w-md rounded-xl border border-line-strong bg-panel shadow-2xl">
+          <div className="space-y-3 p-5">
+            <h2 id="clear-title" className="text-base font-semibold">
+              {active.length === 1 ? "1 download is still in progress" : `${active.length} downloads are still in progress`}
+            </h2>
+            <p className="text-sm text-slate-300">Stop them and clear the whole list, or clear only the finished ones?</p>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+                Cancel
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => void clear(false)}>
+                Clear finished
+              </Button>
+              <Button size="sm" onClick={() => void clear(true)}>
+                Stop and clear all
+              </Button>
+            </div>
+          </div>
+        </ModalDialog>
+      ) : null}
     </aside>
   );
 }
 
 function JobNote({ job }: { job: Job }) {
-  const note = (text: string, className = "text-slate-300") => <p className={cn("basis-full text-xs", className)}>{text}</p>;
+  const note = (text: string, className = "text-slate-400") => <p className={cn("truncate text-xs", className)} title={text}>{text}</p>;
   if (job.mode === "web" && isActive(job)) return note("Keep this tab open; the file is saved when the download finishes.");
   if (job.state === "running" && job.message && job.message !== "Downloading") return note(job.message);
-  if (job.state === "failed")
+  if (job.state === "failed") return note(job.error || job.message || "Check that the episode is still on RÚV.", "text-slate-300");
+  if (job.state === "completed" && job.message === "Already in the library") return note("Already in the library.");
+  if (job.state === "completed" && job.mode === "web" && job.files.length > 0)
     return (
-      <div className="basis-full text-xs">
-        <p className="text-missing">The download failed. Retry, or check that the episode is still on RÚV.</p>
-        {job.error || job.message ? <p className="mt-0.5 break-words text-slate-400">{job.error || job.message}</p> : null}
-      </div>
-    );
-  if (job.state === "cancelled") return note("Stopped before it finished.");
-  if (job.state === "completed")
-    return (
-      <p className="basis-full text-xs text-accent">
-        {job.message === "Already in the library" ? "Already in the library." : "Done."}
-        {job.mode === "web"
-          ? job.files.map((file) => (
-              <a key={file.url} href={file.url} download={file.name} className="ml-2 rounded underline hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                Save again{job.files.length > 1 ? `: ${file.name}` : ""}
-              </a>
-            ))
-          : null}
+      <p className="text-xs">
+        {job.files.map((file) => (
+          <a key={file.url} href={file.url} download={file.name} className="mr-2 rounded text-accent underline hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            Save again{job.files.length > 1 ? `: ${file.name}` : ""}
+          </a>
+        ))}
       </p>
     );
   return null;

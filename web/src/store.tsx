@@ -59,8 +59,9 @@ type Store = {
   download(shows: Show[], mode: DownloadMode, languages: string[], folder?: DirectoryHandle): Promise<void>;
   removeJob(job: Job): Promise<void>;
   retryJob(job: Job): Promise<void>;
-  /** Removes every completed, or every cancelled, job from the queue. */
-  clearJobs(state: "completed" | "cancelled"): Promise<void>;
+  /** Empties the queue of finished jobs; with `stopActive`, also stops the
+   * active ones and removes them once they have stopped. */
+  clearJobs(stopActive: boolean): Promise<void>;
   allowRedownload(show: Show): Promise<void>;
   setMainAction(mode: DownloadMode): void;
   /** Shows a notice. `action` adds a button to it, named `label`. */
@@ -97,6 +98,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [mainAction, setMainActionState] = useState<DownloadMode>(loadMainAction);
   const handled = useRef<Set<string>>(loadHandledJobs());
   const folders = useRef<Record<string, DirectoryHandle>>({});
+  /** Jobs being stopped by Clear: removed from the list once they stop. */
+  const clearing = useRef<Set<string>>(new Set());
 
   const say = useCallback(
     (text: string, action?: () => Promise<void>, label = "Undo") =>
@@ -227,6 +230,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           next[index] = job;
           return next;
         });
+        if (clearing.current.has(job.id) && !isActive(job)) {
+          clearing.current.delete(job.id);
+          api.removeJob(job.id).then(
+            (result) => {
+              if (result.removed) setJobs((current) => current.filter((j) => j.id !== job.id));
+            },
+            () => undefined,
+          );
+        }
         if (job.state === "completed") {
           if (job.mode === "library") {
             setShows((current) =>
@@ -394,7 +406,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             result.removed ? current.filter((j) => j.id !== job.id) : current.map((j) => (j.id === job.id && result.job ? result.job : j)),
           );
         } catch (error) {
-          fail(error, `Couldn't stop “${job.title}”`);
+          fail(error, isActive(job) ? `Couldn't stop “${job.title}”` : `Couldn't remove “${job.title}”`);
         }
       },
       async retryJob(job) {
@@ -411,15 +423,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           fail(error, `Couldn't retry “${job.title}”`);
         }
       },
-      async clearJobs(state) {
-        // Completed or cancelled ones; failed jobs keep their Retry button.
-        const done = jobs.filter((job) => job.state === state);
+      async clearJobs(stopActive) {
+        const targets = jobs.filter((job) => stopActive || !isActive(job));
+        const removed = new Set<string>();
+        const updated = new Map<string, Job>();
         try {
-          for (const job of done) await api.removeJob(job.id);
-          setJobs((current) => current.filter((j) => !done.some((d) => d.id === j.id)));
+          for (const job of targets) {
+            let result = await api.removeJob(job.id);
+            // A queued job is cancelled at once: remove it too. A running one
+            // stops later; the job event removes it then.
+            if (!result.removed && result.job && !isActive(result.job)) result = await api.removeJob(job.id);
+            if (result.removed) removed.add(job.id);
+            else {
+              clearing.current.add(job.id);
+              if (result.job) updated.set(job.id, result.job);
+            }
+          }
         } catch (error) {
-          fail(error, `Couldn't clear the ${state} downloads`);
+          fail(error, "Couldn't clear the downloads");
         }
+        setJobs((current) => current.filter((j) => !removed.has(j.id)).map((j) => (isActive(j) ? (updated.get(j.id) ?? j) : j)));
       },
       async allowRedownload(show) {
         try {
