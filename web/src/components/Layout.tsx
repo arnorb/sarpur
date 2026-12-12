@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Settings } from "lucide-react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { House, RefreshCw, Settings } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { ContentType } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { DownloadDock } from "@/components/DownloadQueue";
@@ -209,11 +209,15 @@ function Sidebar() {
 
   return (
     <aside className="z-30 flex shrink-0 flex-col gap-3 border-b border-line bg-rail px-3 py-3 md:sticky md:top-0 md:h-dvh md:w-60 md:gap-5 md:overflow-y-auto md:border-b-0 md:border-r md:px-3.5 md:py-5">
-      <button
-        type="button"
-        onClick={reset}
+      <Link
+        to="/"
+        onClick={(e) => {
+          // reset() goes Home itself, after emptying the search and filters.
+          e.preventDefault();
+          reset();
+        }}
         aria-label="Sarpur: back to Home"
-        className="flex items-center gap-2.5 rounded-lg px-2 text-left text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="flex items-center gap-2.5 rounded-lg px-2 text-left text-slate-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-accent" aria-hidden>
           <rect x="3" y="4" width="18" height="16" rx="3" />
@@ -221,10 +225,11 @@ function Sidebar() {
         </svg>
         <span className="text-[17px] font-bold">Sarpur</span>
         {store.health?.version ? <span className="ml-auto font-mono text-[11px] text-slate-400">{store.health.version}</span> : null}
-      </button>
+      </Link>
 
       <nav aria-label="Main" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 md:mx-0 md:flex-col md:gap-0.5 md:overflow-visible md:px-0 md:pb-0">
-        <NavLink to="/" end className={({ isActive }) => navItem(isActive)}>
+        <NavLink to="/" end className={({ isActive }) => cn(navItem(isActive), "font-semibold text-[15px]")}>
+          <House className="h-[18px] w-[18px] shrink-0" aria-hidden />
           Home
         </NavLink>
         <NavHeading>Catalogue</NavHeading>
