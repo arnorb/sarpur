@@ -120,7 +120,7 @@ export function Layout() {
         <Sidebar />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="space-y-2 px-4 pt-4 empty:hidden md:px-7">
+          <div className="mx-auto w-full max-w-[1440px] space-y-2 px-4 pt-4 empty:hidden md:px-7">
             {store.health?.dryRun ? (
               <p role="status" className="rounded-lg border border-violet-500/50 bg-violet-950 px-4 py-2 text-sm text-violet-100">
                 Dry run: sarpur logs what it would download and downloads nothing.
@@ -157,7 +157,7 @@ export function Layout() {
             <NoticeBar onDismiss={() => contentRef.current?.focus({ preventScroll: true })} />
           </div>
 
-          <div ref={contentRef} tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
+          <div ref={contentRef} tabIndex={-1} className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col focus:outline-none">
             <Outlet />
           </div>
 
