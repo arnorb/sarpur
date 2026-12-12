@@ -1,47 +1,78 @@
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Heart } from "lucide-react";
 import { Link } from "react-router-dom";
+import type { ContentType, DownloadMode } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { EpisodeActions, FollowButton, SubtitleBadges } from "@/components/common";
-import type { DownloadMode } from "@/api/types";
+import { EpisodeActions, FollowButton, PageHeader, Poster, SearchField, Segmented, StatusDot, SubtitleBadges, type Tone } from "@/components/common";
 import { useDownloadChoice } from "@/components/DownloadDialog";
-import { useBrowse } from "@/components/Layout";
-import { savePosterColumns } from "@/lib/browser";
+import { TYPE_NAV, TYPE_PATH, useBrowse } from "@/components/Layout";
 import {
   episodeMeta,
   filterAndSort,
-  formatDuration,
   type Group,
   groupBySid,
   groupFollowed,
+  groupLibrary,
   groupPoster,
   groupTitle,
-  type SortBy,
+  groupType,
+  LIBRARY_STATUSES,
+  SORTS,
+  sortId,
   type SubtitleFilter,
 } from "@/lib/shows";
 import { scrollBehavior, usePageTitle } from "@/lib/page";
-import { count } from "@/lib/utils";
-import { useStore } from "@/store";
+import { cn, count } from "@/lib/utils";
+import { isActive, useStore } from "@/store";
 
 const PAGE_SIZE = 100;
-const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400";
-const select = `h-8 rounded-md border border-slate-500 bg-slate-800 px-2 text-base text-slate-100 sm:text-sm ${focusRing}`;
-const CONTENT_LABEL: Record<string, string> = { show: "Shows", movie_or_docu: "Movies", sport: "Sports" };
+const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const TITLE: Record<ContentType, string> = { show: "Shows", movie_or_docu: "Movies", sport: "Sports" };
+const SUBTITLES: { value: SubtitleFilter; label: string }[] = [
+  { value: "all", label: "Any" },
+  { value: "is", label: "Icelandic" },
+  { value: "en", label: "English track" },
+  { value: "english-version", label: "English video version" },
+];
 
-export function BrowsePage() {
+export function BrowsePage({ type }: { type: ContentType }) {
   const { shows, showsLoading, query } = useStore();
-  const { filters, setFilters, view, page, setPage, columns, setColumns } = useBrowse();
+  const { filters, setFilters, view, setView, page, setPage } = useBrowse();
   const { choose, dialog } = useDownloadChoice();
   const resultsRef = useRef<HTMLDivElement>(null);
-  const categoriesRef = useRef<HTMLDetailsElement>(null);
-  const heading = query ? `Search results for “${query}”` : (CONTENT_LABEL[filters.contentType] ?? "Catalogue");
-  usePageTitle(heading);
+  const heading = TITLE[type];
+  usePageTitle(query ? `${heading}: “${query}”` : heading);
+
+  // The type comes from the address; remember it for searches from other pages.
+  useEffect(() => {
+    if (filters.contentType !== type) setFilters({ ...filters, contentType: type, categories: [] });
+  }, [type, filters, setFilters]);
 
   const groups = useMemo(() => groupBySid(shows), [shows]);
-  const categories = useMemo(
-    () => Array.from(new Set(shows.flatMap((s) => s.categories))).sort((a, b) => a.localeCompare(b, "is")),
-    [shows],
+  const ofType = useMemo(() => groups.filter((g) => groupType(g) === type), [groups, type]);
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const g of ofType) for (const c of new Set(g.shows.flatMap((s) => s.categories))) counts.set(c, (counts.get(c) ?? 0) + 1);
+    return Array.from(counts, ([name, n]) => ({ name, n })).sort((a, b) => a.name.localeCompare(b.name, "is"));
+  }, [ofType]);
+  const statusCounts = useMemo(() => {
+    const counts = { none: 0, partial: 0, all: 0, followed: 0 };
+    for (const g of ofType) {
+      counts[groupLibrary(g).status] += 1;
+      if (groupFollowed(g)) counts.followed += 1;
+    }
+    return counts;
+  }, [ofType]);
+  const visible = useMemo(() => filterAndSort(groups, { ...filters, contentType: type }), [groups, filters, type]);
+  const otherTypes = useMemo(
+    () =>
+      query
+        ? TYPE_NAV.filter((t) => t.type !== type)
+            .map((t) => ({ ...t, n: groups.filter((g) => groupType(g) === t.type).length }))
+            .filter((t) => t.n > 0)
+        : [],
+    [groups, query, type],
   );
-  const visible = useMemo(() => filterAndSort(groups, filters), [groups, filters]);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   useEffect(() => {
     if (page > pages) setPage(pages);
@@ -51,231 +82,262 @@ export function BrowsePage() {
   const changePage = (next: number) => {
     setPage(next);
     window.scrollTo({ top: 0, behavior: scrollBehavior() });
-    // Screen-reader and keyboard users continue at the new page's first item.
     resultsRef.current?.focus({ preventScroll: true });
   };
-  const closeCategories = (refocus: boolean) => {
-    const details = categoriesRef.current;
-    if (!details?.open) return;
-    details.open = false;
-    if (refocus) details.querySelector("summary")?.focus();
-  };
+  const filtered =
+    filters.categories.length > 0 || filters.subtitles !== "all" || filters.followedOnly || filters.library.length < LIBRARY_STATUSES.length;
+  const clearFilters = () => setFilters({ ...filters, categories: [], subtitles: "all", followedOnly: false, library: LIBRARY_STATUSES.map((s) => s.id) });
 
   return (
     <>
-      <h1 tabIndex={-1} className="sr-only">
-        {heading}
-      </h1>
-      {/* relative: the categories popup is anchored to this row, so it stays on screen at 320 px. */}
-      <div className="relative mb-4 flex flex-wrap items-center gap-2 md:gap-3">
-        <span className="text-xs font-medium uppercase tracking-wide text-slate-300">Filters</span>
-        <details
-          ref={categoriesRef}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              closeCategories(true);
-            }
-          }}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) closeCategories(false);
-          }}
-        >
-          <summary className={`flex h-8 cursor-pointer list-none items-center rounded-md border border-slate-500 bg-slate-800 px-3 text-sm text-slate-100 hover:bg-slate-700 ${focusRing}`}>
-            {filters.categories.length === 0 ? "All categories" : count(filters.categories.length, "category", "categories")}
-          </summary>
-          {/* tabIndex: a click on a label or on the padding keeps focus inside, so the blur above doesn't close the popup mid-click. */}
-          <div tabIndex={-1} className="absolute left-0 top-10 z-30 max-h-80 w-64 max-w-full overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-slate-900 p-2 shadow-2xl focus:outline-none">
-            <div className="mb-1 flex items-center justify-between border-b border-slate-800 px-2 pb-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-300">Categories</span>
-              {filters.categories.length > 0 ? (
-                <button type="button" className={`rounded text-xs text-sky-200 hover:text-white ${focusRing}`} onClick={() => setFilters({ ...filters, categories: [] })}>
-                  Clear
-                </button>
-              ) : null}
-            </div>
-            {categories.map((category) => (
-              <label key={category} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-slate-100 hover:bg-slate-800">
+      <PageHeader title={query ? `${heading}: “${query}”` : heading}>
+        <SearchField />
+        <label className="flex items-center gap-2 text-sm text-slate-300">
+          Sort
+          <select
+            className={`h-10 rounded-lg border border-line-strong bg-field px-2.5 text-base text-slate-100 sm:text-sm ${focusRing}`}
+            value={sortId(filters)}
+            onChange={(e) => {
+              const s = SORTS.find((o) => o.id === e.target.value)!;
+              setFilters({ ...filters, sortBy: s.sortBy, direction: s.direction });
+            }}
+          >
+            {SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Segmented
+          label="View"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "poster", label: "Posters" },
+            { value: "list", label: "List" },
+          ]}
+        />
+      </PageHeader>
+
+      <div className="flex flex-1 flex-col gap-6 px-4 pb-8 pt-6 md:flex-row md:gap-7 md:px-7">
+        <FilterRail>
+          <fieldset className="flex flex-col gap-1">
+            <legend className={legend}>Status</legend>
+            {LIBRARY_STATUSES.map((s) => (
+              <Check
+                key={s.id}
+                label={s.label}
+                n={statusCounts[s.id]}
+                checked={filters.library.includes(s.id)}
+                onChange={(on) => setFilters({ ...filters, library: on ? [...filters.library, s.id] : filters.library.filter((l) => l !== s.id) })}
+              />
+            ))}
+            <Check label="Following only" n={statusCounts.followed} checked={filters.followedOnly} onChange={(on) => setFilters({ ...filters, followedOnly: on })} />
+          </fieldset>
+          {categories.length > 0 ? (
+            <fieldset className="flex min-h-0 flex-col gap-1">
+              <legend className={legend}>Category</legend>
+              <div className="-mr-2 flex max-h-72 flex-col gap-1 overflow-y-auto overscroll-contain pr-2">
+                {categories.map((c) => (
+                  <Check
+                    key={c.name}
+                    label={<span lang="is">{c.name}</span>}
+                    n={c.n}
+                    checked={filters.categories.includes(c.name)}
+                    onChange={(on) =>
+                      setFilters({ ...filters, categories: on ? [...filters.categories, c.name] : filters.categories.filter((x) => x !== c.name) })
+                    }
+                  />
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          <fieldset className="flex flex-col gap-1">
+            <legend className={legend}>Subtitles</legend>
+            {SUBTITLES.map((s) => (
+              <label key={s.value} className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-slate-200">
                 <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-sky-500"
-                  checked={filters.categories.includes(category)}
-                  onChange={(e) =>
-                    setFilters({
-                      ...filters,
-                      categories: e.target.checked ? [...filters.categories, category] : filters.categories.filter((c) => c !== category),
-                    })
-                  }
+                  type="radio"
+                  name="subtitles"
+                  className="h-4 w-4 accent-accent"
+                  checked={filters.subtitles === s.value}
+                  onChange={() => setFilters({ ...filters, subtitles: s.value })}
                 />
-                <span lang="is">{category}</span>
+                {s.label}
               </label>
             ))}
-          </div>
-        </details>
-        <select aria-label="Subtitles" className={select} value={filters.subtitles} onChange={(e) => setFilters({ ...filters, subtitles: e.target.value as SubtitleFilter })}>
-          <option value="all">All subtitle options</option>
-          <option value="is">Icelandic subtitles</option>
-          <option value="en">English subtitle track</option>
-          <option value="english-version">English-subtitled video</option>
-        </select>
-        <select aria-label="Sort by" className={select} value={filters.sortBy} onChange={(e) => setFilters({ ...filters, sortBy: e.target.value as SortBy })}>
-          <option value="name">Name</option>
-          <option value="duration">Duration</option>
-          <option value="firstAppearance">First aired</option>
-          <option value="lastAppearance">Last aired</option>
-          <option value="expiry">Expiry date</option>
-        </select>
-        <select aria-label="Sort direction" className={select} value={filters.direction} onChange={(e) => setFilters({ ...filters, direction: e.target.value as "asc" | "desc" })}>
-          <option value="asc">Ascending</option>
-          <option value="desc">Descending</option>
-        </select>
-        {filters.categories.length > 0 || filters.subtitles !== "all" ? (
-          <button type="button" className={`rounded text-xs text-sky-200 hover:text-white ${focusRing}`} onClick={() => setFilters({ ...filters, categories: [], subtitles: "all" })}>
-            Clear filters
-          </button>
-        ) : null}
-        {view === "poster" ? (
-          <label className="ml-auto hidden items-center gap-2 text-xs text-slate-300 lg:flex">
-            Poster columns
-            <input
-              type="range"
-              min={5}
-              max={15}
-              value={columns}
-              className="w-36 accent-sky-500"
-              onChange={(e) => {
-                setColumns(Number(e.target.value));
-                savePosterColumns(Number(e.target.value));
-              }}
-            />
-            <span className="w-5 text-right font-semibold tabular-nums text-slate-100">{columns}</span>
-          </label>
-        ) : null}
-      </div>
+          </fieldset>
+          {filtered ? (
+            <button type="button" className={`self-start rounded text-sm text-accent hover:text-accent-hover ${focusRing}`} onClick={clearFilters}>
+              Clear filters
+            </button>
+          ) : null}
+        </FilterRail>
 
-      {visible.length > 0 ? (
-        <p className="mb-3 text-sm tabular-nums text-slate-300">
-          {count(visible.length, "series", "series")} · {count(visibleEpisodes, "episode", "episodes")}
-        </p>
-      ) : null}
-      <div ref={resultsRef} tabIndex={-1} aria-label={`${heading}, page ${page}`} className="focus:outline-none">
-      {showsLoading && shows.length === 0 ? (
-        <p className="text-sm text-slate-300">Loading…</p>
-      ) : visible.length === 0 ? (
-        <p className="text-sm text-slate-300">{query ? "Nothing matches the search." : shows.length === 0 ? "The catalogue is empty." : "Nothing matches the filters."}</p>
-      ) : view === "poster" ? (
-        <ul className="poster-grid gap-4" style={{ "--poster-columns": columns } as CSSProperties} aria-label="Series">
-          {pageGroups.map((group) => (
-            <PosterCard key={group.sid} group={group} />
-          ))}
-        </ul>
-      ) : (
-        <div className="space-y-6 rounded-lg border border-slate-800 bg-slate-900/60 p-3 md:p-4">
-          {pageGroups.map((group) => (
-            <ListGroup key={group.sid} group={group} onChoose={(show, mode) => choose([show], mode)} />
-          ))}
-        </div>
-      )}
-      </div>
-
-      {visible.length > 0 ? (
-        <nav aria-label="Pages" className="mt-6 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm tabular-nums text-slate-300">
-            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, visible.length)} of {visible.length}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <p className="mb-3 font-mono text-xs tabular-nums text-slate-300" aria-live="polite">
+            {visible.length > 0 ? `${count(visible.length, "series", "series")} · ${count(visibleEpisodes, "episode", "episodes")}` : null}
+            {otherTypes.map((t) => (
+              <span key={t.type}>
+                {visible.length > 0 ? " · " : ""}
+                <Link to={TYPE_PATH[t.type]} className={`rounded text-accent underline-offset-2 hover:underline ${focusRing}`}>
+                  {t.n} in {t.label}
+                </Link>
+              </span>
+            ))}
           </p>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" disabled={page === 1} onClick={() => changePage(page - 1)}>
-              Previous
-            </Button>
-            <span className="text-sm tabular-nums text-slate-300">
-              {page} / {pages}
-            </span>
-            <Button size="sm" variant="secondary" disabled={page === pages} onClick={() => changePage(page + 1)}>
-              Next
-            </Button>
+          <div ref={resultsRef} tabIndex={-1} aria-label={`${heading}, page ${page}`} className="focus:outline-none">
+            {showsLoading && shows.length === 0 ? (
+              <p className="text-sm text-slate-300">Loading…</p>
+            ) : visible.length === 0 ? (
+              <p className="text-sm text-slate-300">{query ? "Nothing here matches the search." : shows.length === 0 ? "The catalogue is empty." : "Nothing matches the filters."}</p>
+            ) : view === "poster" ? (
+              <ul className="poster-grid" aria-label="Series">
+                {pageGroups.map((group) => (
+                  <PosterCard key={group.sid} group={group} />
+                ))}
+              </ul>
+            ) : (
+              <ul className="overflow-hidden rounded-xl border border-line bg-panel" aria-label="Series">
+                {pageGroups.map((group) => (
+                  <ListGroup key={group.sid} group={group} onChoose={(show, mode) => choose([show], mode)} />
+                ))}
+              </ul>
+            )}
           </div>
-        </nav>
-      ) : null}
 
+          {visible.length > PAGE_SIZE ? (
+            <nav aria-label="Pages" className="mt-6 flex flex-wrap items-center justify-between gap-3">
+              <p className="font-mono text-xs tabular-nums text-slate-300">
+                {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, visible.length)} of {visible.length}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="secondary" disabled={page === 1} onClick={() => changePage(page - 1)}>
+                  Previous
+                </Button>
+                <span className="font-mono text-xs tabular-nums text-slate-300">
+                  {page} / {pages}
+                </span>
+                <Button size="sm" variant="secondary" disabled={page === pages} onClick={() => changePage(page + 1)}>
+                  Next
+                </Button>
+              </div>
+            </nav>
+          ) : null}
+        </div>
+      </div>
       {dialog}
     </>
   );
 }
 
+const legend = "mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400";
+
+/** The filters: a column beside the results, folded away on a phone. */
+function FilterRail({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(() => window.matchMedia("(min-width: 768px)").matches);
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="shrink-0 md:w-56">
+      <summary className={`mb-3 flex h-10 cursor-pointer list-none items-center rounded-lg border border-line-strong px-3 text-sm md:hidden ${focusRing}`}>
+        Filters
+      </summary>
+      <form aria-label="Filters" onSubmit={(e) => e.preventDefault()} className="flex flex-col gap-6 md:sticky md:top-6">
+        {children}
+      </form>
+    </details>
+  );
+}
+
+function Check({ label, n, checked, onChange }: { label: ReactNode; n: number; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-slate-200">
+      <input type="checkbox" className="h-4 w-4 shrink-0 accent-accent" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
+      <span className="font-mono text-xs text-slate-400">{n}</span>
+    </label>
+  );
+}
+
+/** "Downloading", "9 of 11", "8 episodes" under a poster. */
+function useGroupStatus(group: Group): { tone: Tone; label: string; downloading: boolean } {
+  const { jobs } = useStore();
+  const pids = new Set(group.shows.map((s) => s.pid));
+  const downloading = jobs.some((j) => pids.has(j.pid) && isActive(j));
+  const { have, total, status } = groupLibrary(group);
+  if (downloading) return { tone: "busy", label: "Downloading", downloading };
+  if (status === "none") return { tone: "idle", label: count(total, "episode", "episodes"), downloading };
+  if (total === 1) return { tone: "done", label: "In library", downloading };
+  return { tone: status === "all" ? "done" : "partial", label: `${have} of ${total}`, downloading };
+}
+
 function PosterCard({ group }: { group: Group }) {
-  const [failed, setFailed] = useState(false);
   const title = groupTitle(group);
-  const poster = groupPoster(group);
   const followed = groupFollowed(group);
-  const duration = group.shows.length === 1 ? formatDuration(group.shows[0]) : null;
+  const status = useGroupStatus(group);
   const href = `/title/${encodeURIComponent(group.sid)}`;
   return (
-    <li className="group motion-safe:transition-transform motion-safe:hover:-translate-y-0.5">
-      <div className="relative aspect-2/3 overflow-hidden rounded-lg bg-slate-800">
-        <Link to={href} tabIndex={-1} aria-hidden="true" className="block h-full w-full">
-          {poster && !failed ? (
-            <img
-              src={poster}
-              alt=""
-              loading="lazy"
-              onError={() => setFailed(true)}
-              className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center p-2 text-center text-xs font-medium text-slate-300">No image</div>
-          )}
+    <li className="group flex flex-col gap-2">
+      <div className={cn("relative rounded-lg outline-2 outline-offset-2", status.downloading ? "outline outline-busy" : "outline-transparent")}>
+        <Link to={href} tabIndex={-1} aria-hidden="true" className="block">
+          <Poster
+            src={groupPoster(group)}
+            title={title}
+            className="aspect-2/3 rounded-lg motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:-translate-y-0.5"
+          />
         </Link>
-        {/* The follow bar: on hover or keyboard focus, always when followed. */}
-        <div
-          className={`absolute inset-x-0 bottom-0 bg-linear-to-t from-black/90 to-transparent px-2 pb-2 pt-6 transition-opacity duration-200 ${
-            followed ? "opacity-100" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-          }`}
-        >
+        {followed ? (
+          <span className="absolute right-2 top-2 flex h-[26px] w-[26px] items-center justify-center rounded-full bg-rail/75" title="Following">
+            <Heart className="h-3.5 w-3.5 fill-accent text-accent" aria-hidden />
+          </span>
+        ) : null}
+        {/* The follow bar: on hover or keyboard focus, always on touch screens. */}
+        <div className="absolute inset-x-0 bottom-0 rounded-b-lg bg-linear-to-t from-black/90 to-transparent px-2 pb-2 pt-6 opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
           <FollowButton sid={group.sid} followed={followed} label={title} compact />
         </div>
       </div>
-      <div className="pt-2">
-        <Link lang="is" to={href} className="block wrap-anywhere hyphens-auto rounded text-sm font-semibold text-slate-100 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
-          {title}
-        </Link>
-        {duration ? <p className="mt-0.5 text-xs text-slate-300">{duration}</p> : null}
-      </div>
+      <Link lang="is" to={href} className={`wrap-anywhere hyphens-auto rounded text-sm font-semibold leading-snug text-slate-100 hover:text-accent ${focusRing}`}>
+        {title}
+      </Link>
+      <StatusDot tone={status.tone}>{status.label}</StatusDot>
     </li>
   );
 }
 
 function ListGroup({ group, onChoose }: { group: Group; onChoose: DownloadChoiceHandler }) {
   const title = groupTitle(group);
+  const status = useGroupStatus(group);
   return (
-    <section aria-label={title}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <Link
-            lang="is"
-            to={`/title/${encodeURIComponent(group.sid)}`}
-            className={`wrap-anywhere hyphens-auto rounded text-base font-semibold text-slate-100 hover:text-sky-200 ${focusRing}`}
-          >
-            {title}
-          </Link>
-          <p className="text-xs text-slate-300">{count(group.shows.length, "episode", "episodes")}</p>
-        </div>
-        <FollowButton sid={group.sid} followed={groupFollowed(group)} label={title} />
-      </div>
-      <ul className="space-y-2">
-        {group.shows.map((show) => (
-          <li key={show.pid} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-900 p-3">
-            <div className="min-w-0 flex-1 basis-48">
-              <p lang="is" className="wrap-anywhere hyphens-auto text-sm font-medium text-slate-100">
-                {show.displayTitle}
-              </p>
-              <p className="text-xs text-slate-300">{episodeMeta(show)}</p>
-              <SubtitleBadges show={show} />
+    <li className="border-b border-line p-4 last:border-b-0">
+      <section aria-label={title}>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <Poster src={groupPoster(group)} title="" className="h-12 w-8 shrink-0 rounded" />
+          <div className="min-w-0 flex-1">
+            <Link lang="is" to={`/title/${encodeURIComponent(group.sid)}`} className={`wrap-anywhere hyphens-auto rounded font-semibold text-slate-100 hover:text-accent ${focusRing}`}>
+              {title}
+            </Link>
+            <div>
+              <StatusDot tone={status.tone}>{status.label}</StatusDot>
             </div>
-            <EpisodeActions show={show} onChoose={(mode) => onChoose(show, mode)} />
-          </li>
-        ))}
-      </ul>
-    </section>
+          </div>
+          <FollowButton sid={group.sid} followed={groupFollowed(group)} label={title} />
+        </div>
+        <ul className="space-y-1.5">
+          {group.shows.map((show) => (
+            <li key={show.pid} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-field px-3 py-2.5">
+              <div className="min-w-0 flex-1 basis-48">
+                <p lang="is" className="wrap-anywhere hyphens-auto text-sm font-medium text-slate-100">
+                  {show.displayTitle}
+                </p>
+                <p className="text-xs text-slate-300">{episodeMeta(show)}</p>
+                <SubtitleBadges show={show} />
+              </div>
+              <EpisodeActions show={show} onChoose={(mode) => onChoose(show, mode)} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    </li>
   );
 }
 

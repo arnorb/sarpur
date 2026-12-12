@@ -23,7 +23,7 @@ export const SECTIONS = [
 export type Section = (typeof SECTIONS)[number]["id"];
 
 const selectClass =
-  "h-9 rounded-md border border-slate-500 bg-slate-800 px-2 text-base text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:text-sm";
+  "h-10 rounded-lg border border-line-strong bg-field px-2.5 text-base text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:text-sm";
 
 const BODIES: Record<Section, ComponentType> = {
   browser: BrowserSection,
@@ -37,23 +37,27 @@ export function SettingsPage() {
   usePageTitle("Settings");
   const { hash } = useLocation();
   return (
-    // Full width: the header and the lines between sections reach the right
-    // edge; each section's text and fields keep a readable width.
-    <div>
-      {/* Stays at the top while the sections scroll under it. It runs into
-          the content area's padding so nothing shows above or beside it. */}
-      <div className="sticky top-0 z-10 -mx-3 -mt-3 flex flex-col gap-3 border-b border-slate-800 bg-slate-950 px-3 py-3 md:-mx-6 md:-mt-6 md:flex-row md:items-baseline md:gap-6 md:px-6 md:py-4">
-        <h1 tabIndex={-1} className="shrink-0 text-xl font-semibold text-slate-100 focus:outline-none">
+    <>
+      <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-4 md:px-7 md:py-[18px]">
+        <h1 tabIndex={-1} className="text-[22px] font-bold focus:outline-none">
           Settings
         </h1>
-        <nav aria-label="Settings sections" className="min-w-0 flex-1">
-          <ul className="flex flex-wrap gap-x-8 gap-y-1">
+        <span className="ml-auto flex items-center gap-2 font-mono text-xs text-slate-300">
+          <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />
+          Changes are saved automatically
+        </span>
+      </header>
+      <div className="flex flex-col gap-6 px-4 pb-12 pt-6 md:flex-row md:items-start md:gap-8 md:px-7">
+        <nav aria-label="Settings sections" className="md:sticky md:top-6 md:w-52 md:shrink-0">
+          <ul className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:gap-0.5 md:overflow-visible md:pb-0">
             {SECTIONS.map(({ id, title }) => (
-              <li key={id}>
+              <li key={id} className="shrink-0">
                 <Link
                   to={{ hash: id }}
                   aria-current={hash === `#${id}` ? "location" : undefined}
-                  className={`whitespace-nowrap rounded text-sm text-sky-200 underline-offset-4 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${hash === `#${id}` ? "font-semibold text-white underline" : ""}`}
+                  className={`flex min-h-10 items-center whitespace-nowrap rounded-lg px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    hash === `#${id}` ? "bg-raised font-semibold text-slate-100" : "text-slate-200 hover:bg-panel hover:text-slate-50"
+                  }`}
                 >
                   {title}
                 </Link>
@@ -61,14 +65,13 @@ export function SettingsPage() {
             ))}
           </ul>
         </nav>
+        <div className="flex min-w-0 max-w-[820px] flex-1 flex-col">
+          {SECTIONS.map(({ id, title }) => (
+            <SettingsSection key={id} id={id} title={title} Body={BODIES[id]} />
+          ))}
+        </div>
       </div>
-      <p className="mt-4 max-w-3xl text-sm text-slate-300">Changes are saved automatically.</p>
-      <div className="divide-y divide-slate-800">
-        {SECTIONS.map(({ id, title }) => (
-          <SettingsSection key={id} id={id} title={title} Body={BODIES[id]} />
-        ))}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -86,14 +89,14 @@ function SettingsSection({ id, title, Body }: { id: Section; title: string; Body
     return () => window.clearTimeout(timer);
   }, [state]);
   return (
-    <section aria-labelledby={id} className="py-6">
-      <div className="max-w-3xl">
+    <section aria-labelledby={id} className="border-b border-line pb-7 pt-7 first:pt-0 last:border-b-0">
+      <div>
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 id={id} tabIndex={-1} className="scroll-mt-40 text-base font-semibold text-slate-100 focus:outline-none md:scroll-mt-24">
+          <h2 id={id} tabIndex={-1} className="scroll-mt-28 text-[17px] font-semibold text-slate-100 focus:outline-none md:scroll-mt-6">
             {title}
           </h2>
           {/* Always in the document, so screen readers announce each change. */}
-          <span role="status" className={`flex items-center gap-1 text-xs ${state === "failed" ? "text-rose-200" : "text-emerald-200"}`}>
+          <span role="status" className={`flex items-center gap-1 text-xs ${state === "failed" ? "text-rose-200" : "text-accent"}`}>
             {state === "saving" ? "Saving…" : null}
             {state === "saved" ? (
               <>
@@ -177,7 +180,7 @@ function BrowserSection() {
         <div className="flex flex-wrap gap-4 text-sm text-slate-100">
           {(["web", "library"] as const).map((mode) => (
             <label key={mode} className="flex items-center gap-2">
-              <input type="radio" name="main-action" className="accent-sky-500" checked={mainAction === mode} onChange={() => {
+              <input type="radio" name="main-action" className="accent-accent" checked={mainAction === mode} onChange={() => {
                   setMainAction(mode);
                   report("saved");
                 }} />
@@ -252,7 +255,7 @@ function AutomationSection() {
   return (
     <div className="space-y-4">
       <label className="flex items-center gap-2 text-sm text-slate-100">
-        <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={draft.autoEnabled} onChange={(e) => set("autoEnabled", e.target.checked)} />
+        <input type="checkbox" className="h-4 w-4 accent-accent" checked={draft.autoEnabled} onChange={(e) => set("autoEnabled", e.target.checked)} />
         Download new episodes of followed shows automatically
       </label>
       {/* The typed number is kept as is; it's only corrected on leaving the field and on save. */}
@@ -462,7 +465,7 @@ function ImportSection() {
       </div>
 
       {preview ? (
-        <div className="space-y-3 rounded-lg border border-slate-700 bg-slate-950/60 p-3 text-sm">
+        <div className="space-y-3 rounded-lg border border-line bg-panel p-3 text-sm">
           {preview.pathMapping.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -505,7 +508,7 @@ function ImportSection() {
             </p>
           ))}
           {applied ? (
-            <div role="status" className="flex flex-wrap items-center gap-3 text-emerald-200">
+            <div role="status" className="flex flex-wrap items-center gap-3 text-accent">
               <p>
                 Imported {count(applied.recordedAdded, "episode", "episodes")} and {count(applied.followsAdded.length, "follow", "follows")}. Reload to see them.
                 {applied.warnings.length > 0 ? ` ${applied.warnings.join(" ")}` : ""}
@@ -523,10 +526,10 @@ function ImportSection() {
       ) : null}
 
       {report ? (
-        <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-950/60 p-3 text-xs text-slate-200">
+        <div className="space-y-2 rounded-lg border border-line bg-panel p-3 text-xs text-slate-200">
           {report.scanError ? <p className="text-rose-200">Library scan failed: {report.scanError}</p> : null}
           <details>
-            <summary className="cursor-pointer rounded text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">Downloaded before but not in the library: {report.recordedButMissing.length}</summary>
+            <summary className="cursor-pointer rounded text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Downloaded before but not in the library: {report.recordedButMissing.length}</summary>
             <p className="mt-1 text-slate-300">Probably deleted on purpose. Follow runs skip these until you use “Include in follow runs”.</p>
             <ul className="mt-1 max-h-48 overflow-y-auto overscroll-contain">
               {report.recordedButMissing.map((m) => (
@@ -537,7 +540,7 @@ function ImportSection() {
             </ul>
           </details>
           <details>
-            <summary className="cursor-pointer rounded text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">In the library but not in the history: {report.onDiskNotRecorded.length}</summary>
+            <summary className="cursor-pointer rounded text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">In the library but not in the history: {report.onDiskNotRecorded.length}</summary>
             <ul className="mt-1 max-h-48 overflow-y-auto overscroll-contain">
               {report.onDiskNotRecorded.map((m) => (
                 <li key={m.path} className="break-all">

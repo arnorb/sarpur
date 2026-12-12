@@ -1,4 +1,56 @@
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 @import "tailwindcss";
+
+/* Safn: a dark green-black ground with one mint accent. The slate and sky
+   scales are remapped to it, so every existing utility takes the look:
+   slate = the ground and text greys, sky = the accent. */
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  --color-slate-50: #f3f6f5;
+  --color-slate-100: #e6ece9;
+  --color-slate-200: #d3dcd8;
+  --color-slate-300: #a6b2ae;
+  --color-slate-400: #8e9a96;
+  --color-slate-500: #3a4743;
+  --color-slate-600: #2f3b37;
+  --color-slate-700: #26302d;
+  --color-slate-800: #1c2624;
+  --color-slate-900: #141a19;
+  --color-slate-950: #101413;
+
+  --color-sky-100: #c9f5e4;
+  --color-sky-200: #7be3be;
+  --color-sky-300: #7be3be;
+  --color-sky-400: #7be3be;
+  --color-sky-500: #7be3be;
+  --color-sky-600: #4fb892;
+  --color-sky-700: #2f8a6b;
+  --color-sky-950: #16302a;
+
+  /* Named roles from the design. */
+  --color-ground: #101413;
+  --color-rail: #0b0e0d;
+  --color-panel: #141a19;
+  --color-field: #161d1b;
+  --color-raised: #1c2624;
+  --color-line: #1f2725;
+  --color-line-strong: #2a3532;
+  --color-track: #26302d;
+  --color-accent: #7be3be;
+  --color-accent-hover: #a9f0d6;
+  --color-accent-soft: #16302a;
+  --color-partial: #e8c468;
+  --color-busy: #7bb8e3;
+  --color-missing: #f2a07b;
+  --color-idle: #4a5652;
+}
 
 :root {
   color-scheme: dark;
@@ -6,12 +58,9 @@
 
 body {
   margin: 0;
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-  background: var(--color-slate-950);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  background: var(--color-ground);
   color: var(--color-slate-100);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -21,24 +70,18 @@ body {
   min-height: 100vh;
 }
 
+/* The lanes on Home scroll sideways without a scrollbar; the arrows and
+   keyboard scroll them. */
+.strip {
+  scrollbar-width: none;
+}
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
 .poster-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-@media (min-width: 640px) {
-  .poster-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* From 1024px the slider picks the column count, but a column never gets
-   narrower than 8rem: titles need the room, so fewer columns are used. */
-@media (min-width: 1024px) {
-  .poster-grid {
-    grid-template-columns: repeat(
-      auto-fill,
-      minmax(max(8rem, calc((100% - (var(--poster-columns, 10) - 1) * 1rem) / var(--poster-columns, 10))), 1fr)
-    );
-  }
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr));
+  gap: 20px 16px;
+  align-content: start;
 }

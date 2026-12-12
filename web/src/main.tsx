@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Layout } from "@/components/Layout";
 import { BrowsePage } from "@/pages/BrowsePage";
 import { FollowingPage } from "@/pages/FollowingPage";
+import { HomePage } from "@/pages/HomePage";
 import { SeriesPage } from "@/pages/SeriesPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { usePageTitle } from "@/lib/page";
@@ -41,7 +42,7 @@ function LoginPage() {
   };
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-slate-700 bg-slate-900 p-6">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-panel p-6">
         <h1 className="flex items-center gap-2 text-lg font-semibold text-slate-100">
           <Clapperboard className="h-6 w-6 text-sky-400" aria-hidden />
           RÚV Sarpur
@@ -78,11 +79,14 @@ function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/" element={<BrowsePage />} />
+        <Route path="/" element={<HomePage />} />
+        <Route path="/shows" element={<BrowsePage type="show" />} />
+        <Route path="/movies" element={<BrowsePage type="movie_or_docu" />} />
+        <Route path="/sports" element={<BrowsePage type="sport" />} />
         <Route path="/title/:sid" element={<SeriesPage />} />
         <Route path="/following" element={<FollowingPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="*" element={<BrowsePage />} />
+        <Route path="*" element={<HomePage />} />
       </Route>
     </Routes>
   );

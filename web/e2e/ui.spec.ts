@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/poster?**", (route) => route.fulfill({ contentType: "image/png", body: PIXEL }));
 });
 
-async function open(page: Page, path = "/") {
+async function open(page: Page, path = "/shows") {
   await page.goto(path);
   await expect(page.getByRole("list", { name: "Series" }).or(page.getByRole("heading", { level: 1 }))).toBeVisible();
 }
@@ -187,13 +187,43 @@ test("a category chosen with the mouse filters the series", async ({ page }) => 
   await open(page);
   const grid = page.getByRole("list", { name: "Series" });
   await expect(grid.getByRole("listitem")).toHaveCount(3);
-  await page.getByText("All categories").click();
-  // On the label's text, not the checkbox: a click there moves focus off the button.
-  const option = page.locator("details label").first();
-  await option.locator("span").click();
-  await expect(option.getByRole("checkbox")).toBeChecked();
-  await expect(page.getByText("1 category")).toBeVisible();
+  const categories = page.getByRole("group", { name: "Category" });
+  // On the label's text, not the checkbox.
+  await categories.getByText("Barnaefni").click();
+  await expect(categories.getByRole("checkbox", { name: /Barnaefni/ })).toBeChecked();
   await expect(grid.getByRole("listitem")).toHaveCount(1);
+  await expect(grid.getByRole("link", { name: "Krakkafréttir" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(grid.getByRole("listitem")).toHaveCount(3);
+});
+
+test("Home has a lane per type and goes to each type's page", async ({ page }) => {
+  await open(page, "/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+  for (const lane of ["Shows", "Movies & documentaries", "Sports"]) await expect(page.getByRole("heading", { level: 2, name: lane })).toBeVisible();
+  await page.getByRole("link", { name: "See all Movies & documentaries" }).click();
+  await expect(page).toHaveURL(/\/movies$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Movies" })).toBeFocused();
+  await expect(page.getByRole("list", { name: "Series" }).getByRole("listitem")).toHaveCount(1);
+});
+
+test("a search from Home lists matches on the type's page", async ({ page }) => {
+  await open(page, "/");
+  await page.getByRole("textbox", { name: "Search by title" }).fill("Ófærð");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page).toHaveURL(/\/shows$/);
+  await expect(page.getByRole("list", { name: "Series" }).getByRole("link", { name: "Ófærð" })).toBeVisible();
+});
+
+test("the series page filters episodes and selects them", async ({ page }) => {
+  await open(page, "/title/100");
+  const episodes = page.getByRole("list", { name: "Episode list" });
+  await expect(episodes.getByRole("listitem")).toHaveCount(3);
+  await page.getByRole("checkbox", { name: "Select every episode shown" }).check();
+  await expect(page.getByText("3 selected")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add 3 to library" })).toBeEnabled();
+  await page.getByRole("button", { name: /^In library/ }).click();
+  await expect(page.getByText("None in the library yet.")).toBeVisible();
 });
 
 test("the search field shows keyboard focus", async ({ page }) => {
@@ -287,11 +317,11 @@ test("the default folder setting shows only where the browser can pick a folder"
 
 test.describe("at 320 px wide", () => {
   test.use({ viewport: { width: 320, height: 640 } });
-  for (const path of ["/", "/title/100", "/title/400", "/following", "/settings"]) {
+  for (const path of ["/", "/shows", "/title/100", "/title/400", "/following", "/settings"]) {
     test(`no horizontal scroll on ${path}`, async ({ page }) => {
       await open(page, path);
       // Also with the list view and the download queue showing.
-      if (path === "/") await page.getByRole("button", { name: "List" }).click();
+      if (path === "/shows") await page.getByRole("button", { name: "List" }).click();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
     });
@@ -306,6 +336,10 @@ test.describe("text contrast is at least 4.5:1", () => {
     const failures = results.violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(" ")}: ${n.failureSummary}`));
     expect(failures).toEqual([]);
   };
+  test("home", async ({ page }) => {
+    await open(page, "/");
+    await check(page);
+  });
   test("browse (posters and list)", async ({ page }) => {
     await open(page);
     await check(page);

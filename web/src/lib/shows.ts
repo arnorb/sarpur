@@ -74,6 +74,7 @@ const dateTime = new Intl.DateTimeFormat("is-IS", {
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
+  hourCycle: "h23",
 });
 const dateOnly = new Intl.DateTimeFormat("is-IS", { year: "numeric", month: "2-digit", day: "2-digit" });
 
@@ -111,10 +112,20 @@ export function episodeMeta(show: Show): string {
 export type SortBy = "name" | "duration" | "firstAppearance" | "lastAppearance" | "expiry";
 export type SubtitleFilter = "all" | "is" | "en" | "english-version";
 
+/** How much of a series is in the library. */
+export type LibraryStatus = "none" | "partial" | "all";
+export const LIBRARY_STATUSES: { id: LibraryStatus; label: string }[] = [
+  { id: "none", label: "Not in library" },
+  { id: "partial", label: "Partly in library" },
+  { id: "all", label: "All in library" },
+];
+
 export type Filters = {
   contentType: ContentType;
   categories: string[];
   subtitles: SubtitleFilter;
+  library: LibraryStatus[];
+  followedOnly: boolean;
   sortBy: SortBy;
   direction: "asc" | "desc";
 };
@@ -123,9 +134,29 @@ export const DEFAULT_FILTERS: Filters = {
   contentType: "show",
   categories: [],
   subtitles: "all",
+  library: ["none", "partial", "all"],
+  followedOnly: false,
   sortBy: "lastAppearance",
   direction: "desc",
 };
+
+/** The sort menu: one choice is a field and a direction. */
+export const SORTS: { id: string; label: string; sortBy: SortBy; direction: "asc" | "desc" }[] = [
+  { id: "newest", label: "Newest episode", sortBy: "lastAppearance", direction: "desc" },
+  { id: "oldest", label: "Oldest episode", sortBy: "lastAppearance", direction: "asc" },
+  { id: "title", label: "Title", sortBy: "name", direction: "asc" },
+  { id: "first", label: "First aired", sortBy: "firstAppearance", direction: "desc" },
+  { id: "expiry", label: "Leaving RÚV soonest", sortBy: "expiry", direction: "asc" },
+  { id: "longest", label: "Longest", sortBy: "duration", direction: "desc" },
+];
+export const sortId = (f: Filters) => SORTS.find((s) => s.sortBy === f.sortBy && s.direction === f.direction)?.id ?? "newest";
+
+/** Episodes of the series that are in the library, and how many it has. */
+export function groupLibrary(group: Group): { have: number; total: number; status: LibraryStatus } {
+  const have = group.shows.filter((s) => s.downloadState === "library").length;
+  const total = group.shows.length;
+  return { have, total, status: have === 0 ? "none" : have === total ? "all" : "partial" };
+}
 
 export function filterAndSort(groups: Group[], f: Filters): Group[] {
   const kept = groups.filter((g) => {
@@ -134,6 +165,8 @@ export function filterAndSort(groups: Group[], f: Filters): Group[] {
     if (f.subtitles === "is" && !g.shows.some((s) => s.subtitleLanguages.includes("is"))) return false;
     if (f.subtitles === "en" && !g.shows.some((s) => s.subtitleLanguages.includes("en"))) return false;
     if (f.subtitles === "english-version" && !g.shows.some((s) => s.englishSubtitled)) return false;
+    if (f.followedOnly && !groupFollowed(g)) return false;
+    if (f.library.length < LIBRARY_STATUSES.length && !f.library.includes(groupLibrary(g).status)) return false;
     return true;
   });
   const missing = f.direction === "asc" ? Number.MAX_SAFE_INTEGER : -1;
@@ -171,4 +204,37 @@ export function libraryDestination(settings: Settings | null, shows: Show[]): st
   if (!child) return root;
   if (child.startsWith("/") || /^[A-Za-z]:[\\/]/.test(child)) return child;
   return `${root}/${child.replace(/^[\\/]+/, "")}`;
+}
+
+/** When an episode first showed up on RÚV (its broadcast if unknown). */
+export const appearedAt = (show: Show) => time(show.firstAppearedAt ?? show.showtime);
+
+const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
+const dayMonth = new Intl.DateTimeFormat("is-IS", { day: "numeric", month: "numeric" });
+const clock = new Intl.DateTimeFormat("is-IS", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** "Today", "Yesterday", a weekday in the last week, else "12.11.". */
+export function relativeDay(ms: number, now = Date.now()): string {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const days = Math.floor((start.getTime() - ms) / 86_400_000) + 1;
+  if (ms >= start.getTime()) return "Today";
+  if (days <= 1) return "Yesterday";
+  if (days < 7) return weekday.format(ms);
+  return dayMonth.format(ms);
+}
+
+/** "13:05" today, else "Yesterday 13:05", "Wed 13:05" or "12.11. 13:05". */
+export function relativeTime(iso?: string | null, now = Date.now()): string | null {
+  const ms = time(iso, NaN);
+  if (Number.isNaN(ms)) return null;
+  const day = relativeDay(ms, now);
+  return day === "Today" ? clock.format(ms) : `${day} ${clock.format(ms)}`;
+}
+
+/** Subtitle note for an episode line. */
+export function subtitleNote(show: Show): string | null {
+  if (show.englishSubtitled) return "English video version";
+  const langs = show.subtitleLanguages.filter((l) => l === "is" || l === "en").map((l) => l.toUpperCase());
+  return langs.length ? `${langs.join(" + ")} subs` : null;
 }

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, X } from "lucide-react";
+import { ChevronUp, RotateCcw, X } from "lucide-react";
 import type { Job } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { Meter, Segmented, type Tone } from "@/components/common";
+import { useBrowse } from "@/components/Layout";
+import { cn } from "@/lib/utils";
 import { isActive, useStore } from "@/store";
 
 const STATE_LABEL: Record<Job["state"], string> = {
@@ -11,84 +14,111 @@ const STATE_LABEL: Record<Job["state"], string> = {
   failed: "Failed",
   cancelled: "Cancelled",
 };
-const STATE_CLASS: Record<Job["state"], string> = {
-  queued: "bg-slate-700 text-slate-200",
-  running: "bg-sky-500/20 text-sky-200",
-  completed: "bg-emerald-500/20 text-emerald-200",
-  failed: "bg-rose-500/20 text-rose-200",
-  cancelled: "bg-slate-700 text-slate-200",
-};
-const BAR_CLASS: Record<Job["state"], string> = {
-  queued: "bg-slate-500",
-  running: "bg-sky-500",
-  completed: "bg-emerald-500",
-  failed: "bg-rose-500",
-  cancelled: "bg-slate-500",
+const STATE_TONE: Record<Job["state"], Tone> = {
+  queued: "idle",
+  running: "busy",
+  completed: "done",
+  failed: "missing",
+  cancelled: "idle",
 };
 
-const OPEN_KEY = "sarpur.queueOpen";
-function loadOpen(): boolean {
-  try {
-    return localStorage.getItem(OPEN_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
+type Tab = "all" | "active" | "done" | "failed";
+const IN_TAB: Record<Tab, (job: Job) => boolean> = {
+  all: () => true,
+  active: isActive,
+  done: (job) => job.state === "completed",
+  failed: (job) => job.state === "failed" || job.state === "cancelled",
+};
 
-export function DownloadQueue() {
+/**
+ * The downloads, docked at the bottom of the page. Closed, it shows a line
+ * with what is downloading now (nothing when nothing is); open, every job.
+ */
+export function DownloadDock() {
   const { jobs, removeJob, retryJob, clearJobs } = useStore();
-  // Collapsed unless this browser opened it last time: the open panel covers
-  // the bottom right of the page (the episode buttons, Next).
-  const [open, setOpenState] = useState(loadOpen);
-  const toggled = useRef(false);
-  const toggleRef = useRef<HTMLButtonElement>(null);
+  const { queueOpen: open, setQueueOpen } = useBrowse();
+  const [tab, setTab] = useState<Tab>("all");
+  const openRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-
+  const toggled = useRef(false);
   const setOpen = (value: boolean) => {
     toggled.current = true;
-    setOpenState(value);
-    try {
-      localStorage.setItem(OPEN_KEY, value ? "1" : "0");
-    } catch {
-      // Not remembered; fine.
-    }
+    setQueueOpen(value);
   };
-  // Keep keyboard focus on the control that replaces the one just pressed.
+  // Opening moves focus into the panel; closing back to the line's button.
+  const first = useRef(true);
   useEffect(() => {
-    if (!toggled.current) return;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (open) closeRef.current?.focus();
+    else if (toggled.current) openRef.current?.focus();
     toggled.current = false;
-    (open ? closeRef : toggleRef).current?.focus();
   }, [open]);
 
-  if (jobs.length === 0) return null;
-  const active = jobs.filter(isActive).length;
-  const completed = jobs.filter((job) => job.state === "completed").length;
-  const cancelled = jobs.filter((job) => job.state === "cancelled").length;
+  const active = jobs.filter(isActive);
+  const running = jobs.filter((j) => j.state === "running");
+  const completed = jobs.filter((j) => j.state === "completed").length;
+  const cancelled = jobs.filter((j) => j.state === "cancelled").length;
+  const counts: Record<Tab, number> = {
+    all: jobs.length,
+    active: active.length,
+    done: completed,
+    failed: jobs.filter(IN_TAB.failed).length,
+  };
+  const shown = jobs.filter(IN_TAB[tab]);
 
   if (!open) {
+    if (active.length === 0) return null;
     return (
-      <Button ref={toggleRef} aria-expanded={false} className="fixed bottom-4 right-4 z-40 shadow-xl" onClick={() => setOpen(true)}>
-        <Download className="mr-2 h-4 w-4" aria-hidden />
-        {active > 0 ? <span className="tabular-nums">Downloads ({active} active)</span> : "Downloads"}
-      </Button>
+      <section
+        aria-label="Downloading"
+        className="sticky bottom-0 z-20 mx-0 flex flex-wrap items-center gap-x-5 gap-y-2.5 border border-b-0 border-line-strong bg-panel px-4 py-3 shadow-[0_-12px_32px_rgba(0,0,0,0.35)] md:mx-7 md:rounded-t-xl"
+      >
+        <h2 className="text-sm font-semibold tabular-nums">Downloading {active.length}</h2>
+        {(running.length ? running : active).slice(0, 2).map((job) => (
+          <div key={job.id} className="flex min-w-0 flex-1 basis-60 items-center gap-2.5">
+            <span lang="is" className="truncate text-sm">
+              {job.title}
+            </span>
+            <div className="min-w-16 flex-1">
+              <Meter value={job.progress} tone="done" />
+            </div>
+            <span className="font-mono text-xs text-slate-300">{job.state === "queued" ? "waiting" : `${Math.round(job.progress)}%`}</span>
+          </div>
+        ))}
+        <Button ref={openRef} size="sm" variant="ghost" aria-expanded={false} className="ml-auto h-8 text-accent hover:text-accent-hover" onClick={() => setOpen(true)}>
+          <ChevronUp className="mr-1.5 h-4 w-4" aria-hidden />
+          Open downloads
+        </Button>
+      </section>
     );
   }
+
   return (
     <aside
       aria-label="Download queue"
-      className="fixed bottom-4 right-4 z-40 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
+      className="sticky bottom-0 z-20 mx-0 flex max-h-[70dvh] flex-col border border-b-0 border-line-strong bg-panel shadow-[0_-12px_32px_rgba(0,0,0,0.35)] md:mx-7 md:rounded-t-xl"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-800 px-4 py-3">
-        <div>
-          <h2 ref={headingRef} tabIndex={-1} className="rounded text-sm font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
-            Download queue
-          </h2>
-          <p className="text-xs tabular-nums text-slate-300">
-            {active} active or waiting · {jobs.length - active} finished
-          </p>
-        </div>
-        <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line-strong px-4 py-2.5">
+        <h2 ref={headingRef} tabIndex={-1} className="rounded text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          Downloads
+        </h2>
+        <Segmented
+          label="Show downloads"
+          size="sm"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "all", label: `All ${counts.all}` },
+            { value: "active", label: `Active ${counts.active}` },
+            { value: "done", label: `Done ${counts.done}` },
+            { value: "failed", label: `Stopped ${counts.failed}` },
+          ]}
+        />
+        <div className="ml-auto flex items-center gap-1">
           {completed > 0 ? (
             <Button
               variant="ghost"
@@ -129,74 +159,74 @@ export function DownloadQueue() {
           </Button>
         </div>
       </div>
-      <ul className="max-h-72 space-y-2 overflow-y-auto overscroll-contain p-3">
-        {jobs.map((job) => (
-          <li key={job.id} className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p lang="is" className="wrap-anywhere hyphens-auto text-sm font-medium text-slate-100">
+      {shown.length === 0 ? (
+        <p className="px-4 py-4 text-sm text-slate-300">{jobs.length === 0 ? "Nothing downloaded yet. Use Library or Download on an episode." : "Nothing here."}</p>
+      ) : (
+        <ul className="overflow-y-auto overscroll-contain px-4 pb-2.5 pt-1">
+          {shown.map((job) => (
+            <li key={job.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line py-2.5 last:border-b-0">
+              <div className="min-w-0 flex-1 basis-56">
+                <p lang="is" className="wrap-anywhere hyphens-auto text-sm font-medium">
                   {job.title}
                 </p>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATE_CLASS[job.state]}`}>{STATE_LABEL[job.state]}</span>
-                  <span className="text-xs tabular-nums text-slate-300">
-                    {job.mode === "library" ? "Library" : "This computer"}
-                    {job.priority === "scheduled" ? " · followed" : ""} · {Math.round(job.progress)}%
-                  </span>
-                </div>
+                <p className="font-mono text-xs text-slate-300">
+                  {job.mode === "library" ? "Library" : "This computer"}
+                  {job.priority === "scheduled" ? " · followed" : ""}
+                </p>
               </div>
+              <div className="min-w-24 flex-1 basis-40">
+                <Meter value={job.progress} tone={STATE_TONE[job.state]} label={`${job.title} progress`} />
+              </div>
+              <span className={cn("w-28 text-right font-mono text-xs", job.state === "failed" ? "text-missing" : "text-slate-200")}>
+                {STATE_LABEL[job.state]}
+                {job.state === "running" ? ` ${Math.round(job.progress)}%` : ""}
+              </span>
               <div className="flex shrink-0 items-center gap-1">
                 {job.state === "failed" || job.state === "cancelled" ? (
-                  <Button variant="secondary" size="sm" className="h-7 px-2 text-xs" onClick={() => void retryJob(job)}>
+                  <Button variant="secondary" size="sm" className="h-8 px-2.5 text-xs" onClick={() => void retryJob(job)}>
+                    <RotateCcw className="mr-1 h-3.5 w-3.5" aria-hidden />
                     Retry
                   </Button>
                 ) : null}
                 {isActive(job) ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="h-7 border-rose-700 bg-rose-950 px-2 text-xs text-rose-100 hover:bg-rose-900"
-                    onClick={() => void removeJob(job)}
-                  >
-                    Stop
+                  <Button variant="ghost" size="sm" aria-label={`Stop ${job.title}`} title="Stop" className="h-8 w-8 p-0" onClick={() => void removeJob(job)}>
+                    <X className="h-4 w-4" aria-hidden />
                   </Button>
                 ) : null}
               </div>
-            </div>
-            <div
-              className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800"
-              role="progressbar"
-              aria-label={`${job.title} progress`}
-              aria-valuenow={Math.round(job.progress)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <div className={`h-full transition-[width] duration-300 ${BAR_CLASS[job.state]}`} style={{ width: `${job.progress}%` }} />
-            </div>
-            {job.mode === "web" && isActive(job) ? <p className="mt-1 text-xs text-slate-300">Keep this tab open; the file is saved when the download finishes.</p> : null}
-            {job.state === "running" && job.message && job.message !== "Downloading" ? <p className="mt-1 text-xs text-slate-300">{job.message}</p> : null}
-            {job.state === "failed" ? (
-              <>
-                <p className="mt-1 text-xs text-rose-200">The download failed. Retry, or check that the episode is still on RÚV.</p>
-                {job.error || job.message ? <p className="mt-0.5 break-words text-xs text-slate-400">{job.error || job.message}</p> : null}
-              </>
-            ) : null}
-            {job.state === "cancelled" ? <p className="mt-1 text-xs text-slate-300">Stopped before it finished.</p> : null}
-            {job.state === "completed" ? (
-              <p className="mt-1 text-xs text-emerald-200">
-                {job.message === "Already in the library" ? "Already in the library." : "Done."}
-                {job.mode === "web"
-                  ? job.files.map((file) => (
-                      <a key={file.url} href={file.url} download={file.name} className="ml-2 rounded text-sky-200 underline hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
-                        Save again{job.files.length > 1 ? `: ${file.name}` : ""}
-                      </a>
-                    ))
-                  : null}
-              </p>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+              <JobNote job={job} />
+            </li>
+          ))}
+        </ul>
+      )}
     </aside>
   );
+}
+
+function JobNote({ job }: { job: Job }) {
+  const note = (text: string, className = "text-slate-300") => <p className={cn("basis-full text-xs", className)}>{text}</p>;
+  if (job.mode === "web" && isActive(job)) return note("Keep this tab open; the file is saved when the download finishes.");
+  if (job.state === "running" && job.message && job.message !== "Downloading") return note(job.message);
+  if (job.state === "failed")
+    return (
+      <div className="basis-full text-xs">
+        <p className="text-missing">The download failed. Retry, or check that the episode is still on RÚV.</p>
+        {job.error || job.message ? <p className="mt-0.5 break-words text-slate-400">{job.error || job.message}</p> : null}
+      </div>
+    );
+  if (job.state === "cancelled") return note("Stopped before it finished.");
+  if (job.state === "completed")
+    return (
+      <p className="basis-full text-xs text-accent">
+        {job.message === "Already in the library" ? "Already in the library." : "Done."}
+        {job.mode === "web"
+          ? job.files.map((file) => (
+              <a key={file.url} href={file.url} download={file.name} className="ml-2 rounded underline hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                Save again{job.files.length > 1 ? `: ${file.name}` : ""}
+              </a>
+            ))
+          : null}
+      </p>
+    );
+  return null;
 }

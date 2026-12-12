@@ -1,17 +1,15 @@
-import { createContext, type FormEvent, useContext, useEffect, useRef, useState } from "react";
-import { Clapperboard, Film, Heart, RefreshCw, Search, Settings as SettingsIcon, Tv, Volleyball, XCircle } from "lucide-react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { ContentType } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { DownloadQueue } from "@/components/DownloadQueue";
+import { DownloadDock } from "@/components/DownloadQueue";
 import { LiveNotice, NoticeBar } from "@/components/common";
 import type { Section } from "@/pages/SettingsPage";
-import { loadPosterColumns } from "@/lib/browser";
 import { scrollBehavior, useScrollRestoration } from "@/lib/page";
-import { DEFAULT_FILTERS, type Filters } from "@/lib/shows";
+import { DEFAULT_FILTERS, type Filters, groupBySid, groupType, relativeTime, time } from "@/lib/shows";
 import { cn } from "@/lib/utils";
-import { useStore } from "@/store";
+import { isActive, useStore } from "@/store";
 
 /** Browse state that survives a visit to a series page. */
 export type BrowseState = {
@@ -21,10 +19,15 @@ export type BrowseState = {
   setView: (v: "poster" | "list") => void;
   page: number;
   setPage: (p: number) => void;
-  columns: number;
-  setColumns: (c: number) => void;
   /** Goes to the Settings page, at a section if given. */
   openSettings: (section?: Section) => void;
+  /** Searches the catalogue; off a browse page it goes to the last one. */
+  search: (query: string) => void;
+  /** Empties the search and the filters and goes Home. */
+  reset: () => void;
+  /** The download panel at the bottom. */
+  queueOpen: boolean;
+  setQueueOpen: (open: boolean) => void;
 };
 
 const BrowseContext = createContext<BrowseState | null>(null);
@@ -34,18 +37,22 @@ export function useBrowse(): BrowseState {
   return state;
 }
 
-const NAV: { key: ContentType; label: string; Icon: typeof Tv }[] = [
-  { key: "show", label: "Shows", Icon: Tv },
-  { key: "movie_or_docu", label: "Movies", Icon: Film },
-  { key: "sport", label: "Sports", Icon: Volleyball },
+/** Each catalogue type's page. */
+export const TYPE_PATH: Record<ContentType, string> = { show: "/shows", movie_or_docu: "/movies", sport: "/sports" };
+export const TYPE_NAV: { type: ContentType; label: string }[] = [
+  { type: "show", label: "Shows" },
+  { type: "movie_or_docu", label: "Movies" },
+  { type: "sport", label: "Sports" },
 ];
 
-const navClass = (active: boolean) =>
-  cn(
-    "flex w-full items-center justify-center gap-3 rounded-lg px-2 py-2.5 text-sm font-medium transition-colors md:justify-start md:px-3",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400",
-    active ? "bg-sky-600/25 text-sky-100" : "text-slate-300 hover:bg-slate-800 hover:text-white",
-  );
+const QUEUE_KEY = "sarpur.queueOpen";
+function loadQueueOpen(): boolean {
+  try {
+    return localStorage.getItem(QUEUE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export function Layout() {
   const store = useStore();
@@ -55,19 +62,34 @@ export function Layout() {
   const [filters, setFiltersState] = useState<Filters>(DEFAULT_FILTERS);
   const [view, setView] = useState<"poster" | "list">("poster");
   const [page, setPage] = useState(1);
-  const [columns, setColumns] = useState(loadPosterColumns);
-  const openSettings = (section?: Section) => navigate(section ? `/settings#${section}` : "/settings");
-  const [search, setSearch] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [queueOpen, setQueueOpenState] = useState(loadQueueOpen);
   const contentRef = useRef<HTMLDivElement>(null);
   const firstPath = useRef(true);
   const setFilters = (f: Filters) => {
     setFiltersState(f);
     setPage(1);
   };
-  const onBrowse = location.pathname === "/";
-
-  useEffect(() => setSearch(store.query), [store.query]);
+  const setQueueOpen = (open: boolean) => {
+    setQueueOpenState(open);
+    try {
+      localStorage.setItem(QUEUE_KEY, open ? "1" : "0");
+    } catch {
+      // Not remembered; fine.
+    }
+  };
+  const openSettings = (section?: Section) => navigate(section ? `/settings#${section}` : "/settings");
+  const onBrowse = Object.values(TYPE_PATH).includes(location.pathname);
+  const search = (query: string) => {
+    setPage(1);
+    void store.loadShows(query);
+    if (!onBrowse && query) navigate(TYPE_PATH[filters.contentType]);
+  };
+  const reset = () => {
+    setFilters(DEFAULT_FILTERS);
+    setView("poster");
+    void store.loadShows("");
+    navigate("/");
+  };
 
   // After navigating, move focus to the new page's heading (or the heading
   // the address points at) so keyboard and screen-reader users start there
@@ -88,135 +110,27 @@ export function Layout() {
     (heading ?? contentRef.current)?.focus({ preventScroll: true });
   }, [location.pathname, location.hash]);
 
-  const submitSearch = (event: FormEvent) => {
-    event.preventDefault();
-    setPage(1);
-    void store.loadShows(search);
-    if (!onBrowse) navigate("/");
-  };
-  const reset = () => {
-    setFilters(DEFAULT_FILTERS);
-    setView("poster");
-    setSearch("");
-    void store.loadShows("");
-    navigate("/");
-  };
-
   const followedCount = store.follows.reduce((n, f) => n + f.sids.length, 0);
-  const refreshing = store.catalogue?.state === "refreshing";
   const catalogueFailed = store.catalogue?.state === "failed";
   const ruvWarning = store.runStatus?.lastRunState === "warning" && /RÚV/.test(store.runStatus.lastRunMessage ?? "");
 
   return (
-    <BrowseContext.Provider value={{ filters, setFilters, view, setView, page, setPage, columns, setColumns, openSettings }}>
-      <div className="flex min-h-screen bg-slate-950 text-slate-100">
-        <aside className="sticky top-0 flex h-dvh w-12 shrink-0 flex-col border-r border-slate-800 bg-slate-900 px-1 py-4 md:w-44 md:px-3">
-          <button
-            type="button"
-            onClick={reset}
-            aria-label="RÚV Sarpur: back to the start"
-            className="mb-6 flex items-center justify-center gap-2 rounded-md hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 md:justify-start"
-          >
-            <Clapperboard className="h-6 w-6 shrink-0 text-sky-400" aria-hidden />
-            <span className="sr-only text-base font-bold tracking-tight md:not-sr-only">RÚV Sarpur</span>
-          </button>
-          <nav aria-label="Catalogue" className="flex w-full flex-1 flex-col gap-1">
-            {NAV.map(({ key, label, Icon }) => (
-              <button
-                key={key}
-                type="button"
-                aria-current={onBrowse && filters.contentType === key ? "page" : undefined}
-                className={navClass(onBrowse && filters.contentType === key)}
-                onClick={() => {
-                  setFilters({ ...filters, contentType: key });
-                  navigate("/");
-                }}
-              >
-                <Icon className="h-5 w-5 shrink-0" aria-hidden />
-                <span className="sr-only md:not-sr-only">{label}</span>
-              </button>
-            ))}
-            <NavLink to="/following" className={({ isActive }) => navClass(isActive)}>
-              <Heart className="h-5 w-5 shrink-0" aria-hidden />
-              <span className="sr-only md:not-sr-only">Following</span>
-            </NavLink>
-          </nav>
-          <NavLink to="/settings" className={({ isActive }) => navClass(isActive)}>
-            <SettingsIcon className="h-5 w-5 shrink-0" aria-hidden />
-            <span className="sr-only md:not-sr-only">Settings</span>
-          </NavLink>
-        </aside>
+    <BrowseContext.Provider value={{ filters, setFilters, view, setView, page, setPage, openSettings, search, reset, queueOpen, setQueueOpen }}>
+      <div className="flex min-h-screen flex-col bg-ground text-slate-100 md:flex-row">
+        <Sidebar />
 
-        <main className="flex min-w-0 flex-1 flex-col">
-          <header className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-slate-900 px-3 py-3 md:gap-3 md:px-4">
-            <form role="search" onSubmit={submitSearch} className="flex h-9 min-w-0 flex-1 basis-48 items-center overflow-hidden rounded-md border border-slate-500 bg-slate-800 focus-within:ring-2 focus-within:ring-sky-400">
-              <Search className="ml-3 h-4 w-4 shrink-0 text-slate-300" aria-hidden />
-              <Input
-                ref={searchRef}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by title"
-                aria-label="Search by title"
-                className="h-9 min-w-0 border-0 bg-transparent focus-visible:ring-0"
-              />
-              {search ? (
-                <button
-                  type="button"
-                  aria-label="Clear the search"
-                  className="mr-1 rounded-full p-1 text-slate-300 hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-                  onClick={() => {
-                    searchRef.current?.focus();
-                    setSearch("");
-                    void store.loadShows("");
-                  }}
-                >
-                  <XCircle className="h-4 w-4" aria-hidden />
-                </button>
-              ) : null}
-              <Button
-                type="submit"
-                variant="secondary"
-                size="sm"
-                aria-disabled={store.showsLoading}
-                className="mr-1 h-7 border-0 bg-slate-600 px-3 text-xs text-white hover:bg-slate-500"
-              >
-                Search
-              </Button>
-            </form>
-            {onBrowse ? (
-              <div className="flex shrink-0 items-center gap-1" role="group" aria-label="View">
-                {(["list", "poster"] as const).map((v) => (
-                  <Button
-                    key={v}
-                    size="sm"
-                    variant="secondary"
-                    aria-pressed={view === v}
-                    onClick={() => setView(v)}
-                    className={cn("h-9", view === v && "border-slate-100 bg-slate-100 text-slate-900 hover:bg-white")}
-                  >
-                    {v === "list" ? <Tv className="mr-2 h-4 w-4" aria-hidden /> : <Clapperboard className="mr-2 h-4 w-4" aria-hidden />}
-                    {v === "list" ? "List" : "Posters"}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-            <Button size="sm" className="h-9 shrink-0" aria-disabled={refreshing} onClick={() => !refreshing && void store.refreshCatalogue()}>
-              <RefreshCw className={cn("mr-2 h-4 w-4", refreshing && "motion-safe:animate-spin")} aria-hidden />
-              {refreshing ? "Refreshing…" : "Refresh catalogue"}
-            </Button>
-          </header>
-
-          <div className="space-y-2 px-3 pt-3 empty:hidden md:px-4">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="space-y-2 px-4 pt-4 empty:hidden md:px-7">
             {store.health?.dryRun ? (
               <p role="status" className="rounded-lg border border-violet-500/50 bg-violet-950 px-4 py-2 text-sm text-violet-100">
                 Dry run: sarpur logs what it would download and downloads nothing.
               </p>
             ) : null}
             {store.health?.update?.available ? (
-              <p role="status" className="rounded-lg border border-sky-500/50 bg-sky-950 px-4 py-2 text-sm text-sky-100">
+              <p role="status" className="rounded-lg border border-sky-500/50 bg-sky-950 px-4 py-2 text-sm text-slate-100">
                 sarpur {store.health.update.available} is out (this is {store.health.version}).{" "}
                 {store.health.update.url ? (
-                  <a className="rounded underline underline-offset-2 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400" href={store.health.update.url} target="_blank" rel="noreferrer">
+                  <a className="rounded text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" href={store.health.update.url} target="_blank" rel="noreferrer">
                     What’s new
                   </a>
                 ) : null}
@@ -228,14 +142,14 @@ export function Layout() {
               </p>
             ) : null}
             {store.catalogue?.state === "loading" || (store.catalogue?.state === "refreshing" && store.shows.length === 0) ? (
-              <p role="status" className="rounded-lg border border-sky-500/50 bg-sky-950 px-4 py-2 text-sm text-sky-100">
+              <p role="status" className="rounded-lg border border-sky-500/50 bg-sky-950 px-4 py-2 text-sm text-slate-100">
                 {store.catalogue.state === "refreshing" ? "Fetching the catalogue from RÚV. The first time takes a few minutes." : "Loading the catalogue…"}
               </p>
             ) : null}
             {store.settings && !store.settings.autoEnabled && followedCount > 0 ? (
               <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/50 bg-amber-950 px-4 py-2 text-sm text-amber-100">
                 <span>Followed shows aren’t downloaded: automatic downloads are off.</span>
-                <Button size="sm" className="h-7 px-3 text-xs" onClick={() => openSettings("automatic-downloads")}>
+                <Button size="sm" className="h-8 px-3 text-xs" onClick={() => openSettings("automatic-downloads")}>
                   Turn on
                 </Button>
               </div>
@@ -243,15 +157,144 @@ export function Layout() {
             <NoticeBar onDismiss={() => contentRef.current?.focus({ preventScroll: true })} />
           </div>
 
-          {/* pb-24: the download queue button never covers the last row. */}
-          <div ref={contentRef} tabIndex={-1} className="flex-1 p-3 pb-24 focus:outline-none md:p-6 md:pb-24">
+          <div ref={contentRef} tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
             <Outlet />
           </div>
-        </main>
+
+          <DownloadDock />
+        </div>
 
         <LiveNotice />
-        <DownloadQueue />
       </div>
     </BrowseContext.Provider>
+  );
+}
+
+const navItem = (active: boolean) =>
+  cn(
+    "flex min-h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-left text-sm transition-colors",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+    active ? "bg-raised font-semibold text-slate-100" : "text-slate-200 hover:bg-panel hover:text-slate-50",
+  );
+
+function NavCount({ children, strong = false }: { children: ReactNode; strong?: boolean }) {
+  if (children === null || children === undefined || children === "") return null;
+  return strong ? (
+    <span className="ml-auto rounded-full bg-accent px-1.5 font-mono text-[11px] font-medium leading-5 text-rail">{children}</span>
+  ) : (
+    <span className="ml-auto pl-2 font-mono text-xs font-normal text-slate-400">{children}</span>
+  );
+}
+
+function NavHeading({ children }: { children: ReactNode }) {
+  return <p className="mx-2 mb-1.5 mt-3.5 hidden text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 md:block">{children}</p>;
+}
+
+const number = (n: number) => n.toLocaleString("is-IS");
+
+function Sidebar() {
+  const store = useStore();
+  const { reset, queueOpen, setQueueOpen } = useBrowse();
+  const groups = useMemo(() => groupBySid(store.shows), [store.shows]);
+  const perType = useMemo(() => {
+    const counts: Record<ContentType, number> = { show: 0, movie_or_docu: 0, sport: 0 };
+    for (const g of groups) counts[groupType(g)] += 1;
+    return counts;
+  }, [groups]);
+  const followed = store.follows.length;
+  const active = store.jobs.filter(isActive).length;
+
+  return (
+    <aside className="z-30 flex shrink-0 flex-col gap-3 border-b border-line bg-rail px-3 py-3 md:sticky md:top-0 md:h-dvh md:w-60 md:gap-5 md:overflow-y-auto md:border-b-0 md:border-r md:px-3.5 md:py-5">
+      <button
+        type="button"
+        onClick={reset}
+        aria-label="Sarpur: back to Home"
+        className="flex items-center gap-2.5 rounded-lg px-2 text-left text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-accent" aria-hidden>
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M3 9h18M8 4v5M16 4v5" />
+        </svg>
+        <span className="text-[17px] font-bold">Sarpur</span>
+        {store.health?.version ? <span className="ml-auto font-mono text-[11px] text-slate-400">{store.health.version}</span> : null}
+      </button>
+
+      <nav aria-label="Main" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 md:mx-0 md:flex-col md:gap-0.5 md:overflow-visible md:px-0 md:pb-0">
+        <NavLink to="/" end className={({ isActive }) => navItem(isActive)}>
+          Home
+        </NavLink>
+        <NavHeading>Catalogue</NavHeading>
+        {TYPE_NAV.map(({ type, label }) => (
+          <NavLink key={type} to={TYPE_PATH[type]} className={({ isActive }) => navItem(isActive)}>
+            {label}
+            <NavCount>{store.shows.length > 0 ? number(perType[type]) : null}</NavCount>
+          </NavLink>
+        ))}
+        <NavHeading>Mine</NavHeading>
+        <NavLink to="/following" className={({ isActive }) => navItem(isActive)}>
+          Following
+          <NavCount>{followed > 0 ? followed : null}</NavCount>
+        </NavLink>
+        <button type="button" aria-expanded={queueOpen} className={navItem(false)} onClick={() => setQueueOpen(!queueOpen)}>
+          Downloads
+          <NavCount strong>{active > 0 ? active : null}</NavCount>
+        </button>
+        <NavLink to="/settings" className={({ isActive }) => navItem(isActive)}>
+          Settings
+        </NavLink>
+      </nav>
+
+      <StatusCard />
+    </aside>
+  );
+}
+
+/** What sarpur does in the background: the catalogue, follow runs, Plex. */
+function StatusCard() {
+  const { catalogue, refreshCatalogue, runStatus, settings, lastPlex } = useStore();
+  const refreshing = catalogue?.state === "refreshing";
+  const lastRun = runStatus?.lastRunAt ?? null;
+  const nextRun = settings?.autoEnabled && lastRun ? new Date(time(lastRun) + settings.autoIntervalMinutes * 60_000).toISOString() : null;
+  const healthy = catalogue?.state !== "failed" && runStatus?.lastRunState !== "error" && lastPlex?.state !== "failed";
+  const runText = runStatus?.running
+    ? "running…"
+    : lastRun
+      ? `${relativeTime(lastRun)}${runStatus?.lastRunState && runStatus.lastRunState !== "ok" ? ` · ${runStatus.lastRunState}` : ""}`
+      : "never";
+
+  return (
+    <section aria-labelledby="status-title" className="mt-auto hidden flex-col gap-3 rounded-[10px] border border-line bg-panel p-3.5 md:flex">
+      <div className="flex items-center gap-2">
+        <span className={cn("h-2 w-2 rounded-full", healthy ? "bg-accent" : "bg-missing")} aria-hidden />
+        <h2 id="status-title" className="text-sm font-semibold">
+          {healthy ? "All good" : "Needs a look"}
+        </h2>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1.5 font-mono text-xs">
+        <dt className="text-slate-400">Catalogue</dt>
+        <dd className="text-slate-200">{catalogue ? `${number(catalogue.count)} eps` : "…"}</dd>
+        {catalogue?.loadedAt ? (
+          <>
+            <dt className="text-slate-400">Updated</dt>
+            <dd className="text-slate-200">{relativeTime(catalogue.loadedAt)}</dd>
+          </>
+        ) : null}
+        <dt className="text-slate-400">Last run</dt>
+        <dd className="text-slate-200">{runText}</dd>
+        <dt className="text-slate-400">Next run</dt>
+        <dd className="text-slate-200">{settings && !settings.autoEnabled ? "off" : (relativeTime(nextRun) ?? "—")}</dd>
+        {lastPlex ? (
+          <>
+            <dt className="text-slate-400">Plex</dt>
+            <dd className={lastPlex.state === "failed" ? "text-missing" : "text-slate-200"}>{lastPlex.state === "ok" ? "refreshed" : lastPlex.state}</dd>
+          </>
+        ) : null}
+      </dl>
+      <Button size="sm" variant="secondary" className="h-8 text-xs" aria-disabled={refreshing} onClick={() => !refreshing && void refreshCatalogue()}>
+        <RefreshCw className={cn("mr-2 h-3.5 w-3.5", refreshing && "motion-safe:animate-spin")} aria-hidden />
+        {refreshing ? "Refreshing…" : "Refresh catalogue"}
+      </Button>
+    </section>
   );
 }
