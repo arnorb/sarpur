@@ -43,6 +43,7 @@ Last updated: 2026-12-12.
 | Page width | Done | Released in `v0.2.8`. The page column is at most 1440 px wide, centred, so Home and the other pages don't stretch across wide screens. |
 | Home without a time range | Done | Released in `v0.2.9`. The Today / 7 days / 30 days switch is gone: each lane shows the newest of its type, and the badge counts what appeared in the last 7 days. |
 | Narrower downloads panel | Done | Released in `v0.2.10`. The downloads panel is 560 px wide at the bottom right instead of the full window width. |
+| Library check, toasts, sidebar, RÚV links | Done | Released in `v0.2.11`. An episode in the library shows an inactive check (blue outline) in place of the Library button, at its size; the "In library" text and badge are gone. Notices are a toast at the top (a status goes after 4 s, 10 s with Undo, paused under the pointer or focus; errors stay). No Home item in the sidebar: the logo is a link Home. Home waits for the catalogue instead of showing empty lanes. "On RÚV" links use RÚV's player URL, `/sjonvarp/spila/<programme slug>/<sid>/<pid>`; the item keeps the programme slug as `series_slug` (sarpur's own key, left out of `tools/diff`), so links work after the next catalogue refresh. |
 
 ### Decisions since approval
 
