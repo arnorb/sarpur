@@ -37,21 +37,23 @@ export function SettingsPage() {
   usePageTitle("Settings");
   const { hash } = useLocation();
   return (
-    <div className="max-w-3xl">
+    // Full width: the header and the lines between sections reach the right
+    // edge; each section's text and fields keep a readable width.
+    <div>
       {/* Stays at the top while the sections scroll under it. It runs into
           the content area's padding so nothing shows above or beside it. */}
-      <div className="sticky top-0 z-10 -mx-3 -mt-3 flex flex-col gap-3 border-b border-slate-800 bg-slate-950 px-3 py-3 md:-mx-6 md:-mt-6 md:flex-row md:items-center md:gap-6 md:px-6 md:py-4">
+      <div className="sticky top-0 z-10 -mx-3 -mt-3 flex flex-col gap-3 border-b border-slate-800 bg-slate-950 px-3 py-3 md:-mx-6 md:-mt-6 md:flex-row md:items-baseline md:gap-6 md:px-6 md:py-4">
         <h1 tabIndex={-1} className="shrink-0 text-xl font-semibold text-slate-100 focus:outline-none">
           Settings
         </h1>
         <nav aria-label="Settings sections" className="min-w-0 flex-1">
-          <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1">
             {SECTIONS.map(({ id, title }) => (
-              <li key={id} className="flex">
+              <li key={id}>
                 <Link
                   to={{ hash: id }}
                   aria-current={hash === `#${id}` ? "location" : undefined}
-                  className={`flex w-full items-center justify-center rounded-md border px-2 py-1.5 text-center text-xs font-medium leading-tight hover:border-slate-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 md:text-sm ${hash === `#${id}` ? "border-sky-600/60 bg-sky-600/25 text-sky-100" : "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"}`}
+                  className={`whitespace-nowrap rounded text-sm text-sky-200 underline-offset-4 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${hash === `#${id}` ? "font-semibold text-white underline" : ""}`}
                 >
                   {title}
                 </Link>
@@ -60,7 +62,7 @@ export function SettingsPage() {
           </ul>
         </nav>
       </div>
-      <p className="mt-4 text-sm text-slate-300">Changes are saved automatically.</p>
+      <p className="mt-4 max-w-3xl text-sm text-slate-300">Changes are saved automatically.</p>
       <div className="divide-y divide-slate-800">
         {SECTIONS.map(({ id, title }) => (
           <SettingsSection key={id} id={id} title={title} Body={BODIES[id]} />
@@ -85,25 +87,27 @@ function SettingsSection({ id, title, Body }: { id: Section; title: string; Body
   }, [state]);
   return (
     <section aria-labelledby={id} className="py-6">
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 id={id} tabIndex={-1} className="scroll-mt-40 text-base font-semibold text-slate-100 focus:outline-none sm:scroll-mt-32 md:scroll-mt-28">
-          {title}
-        </h2>
-        {/* Always in the document, so screen readers announce each change. */}
-        <span role="status" className={`flex items-center gap-1 text-xs ${state === "failed" ? "text-rose-200" : "text-emerald-200"}`}>
-          {state === "saving" ? "Saving…" : null}
-          {state === "saved" ? (
-            <>
-              <Check className="h-3.5 w-3.5" aria-hidden />
-              Saved
-            </>
-          ) : null}
-          {state === "failed" ? "Not saved" : null}
-        </span>
+      <div className="max-w-3xl">
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 id={id} tabIndex={-1} className="scroll-mt-32 text-base font-semibold text-slate-100 focus:outline-none md:scroll-mt-24">
+            {title}
+          </h2>
+          {/* Always in the document, so screen readers announce each change. */}
+          <span role="status" className={`flex items-center gap-1 text-xs ${state === "failed" ? "text-rose-200" : "text-emerald-200"}`}>
+            {state === "saving" ? "Saving…" : null}
+            {state === "saved" ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden />
+                Saved
+              </>
+            ) : null}
+            {state === "failed" ? "Not saved" : null}
+          </span>
+        </div>
+        <SaveReport.Provider value={setState}>
+          <Body />
+        </SaveReport.Provider>
       </div>
-      <SaveReport.Provider value={setState}>
-        <Body />
-      </SaveReport.Provider>
     </section>
   );
 }

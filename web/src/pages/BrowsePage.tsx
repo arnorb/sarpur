@@ -46,6 +46,7 @@ export function BrowsePage() {
   useEffect(() => {
     if (page > pages) setPage(pages);
   }, [page, pages, setPage]);
+  const visibleEpisodes = useMemo(() => visible.reduce((n, g) => n + g.shows.length, 0), [visible]);
   const pageGroups = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const changePage = (next: number) => {
     setPage(next);
@@ -152,6 +153,11 @@ export function BrowsePage() {
         ) : null}
       </div>
 
+      {visible.length > 0 ? (
+        <p className="mb-3 text-sm tabular-nums text-slate-300">
+          {count(visible.length, "series", "series")} · {count(visibleEpisodes, "episode", "episodes")}
+        </p>
+      ) : null}
       <div ref={resultsRef} tabIndex={-1} aria-label={`${heading}, page ${page}`} className="focus:outline-none">
       {showsLoading && shows.length === 0 ? (
         <p className="text-sm text-slate-300">Loading…</p>

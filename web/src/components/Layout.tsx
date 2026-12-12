@@ -200,13 +200,6 @@ export function Layout() {
                 ))}
               </div>
             ) : null}
-            <div className="hidden items-center gap-2 text-xs text-slate-200 lg:flex">
-              <span className="rounded-full border border-slate-600 bg-slate-800 px-3 py-1">{store.shows.length} episodes</span>
-              <span className="rounded-full border border-slate-600 bg-slate-800 px-3 py-1">{followedCount} followed</span>
-              <span className={cn("rounded-full border px-3 py-1", store.runStatus?.running ? "border-sky-500/50 bg-sky-950 text-sky-100" : "border-slate-600 bg-slate-800")}>
-                {store.runStatus?.running ? "Follow run active" : "Follows idle"}
-              </span>
-            </div>
             <Button size="sm" className="h-9 shrink-0" aria-disabled={refreshing} onClick={() => !refreshing && void store.refreshCatalogue()}>
               <RefreshCw className={cn("mr-2 h-4 w-4", refreshing && "motion-safe:animate-spin")} aria-hidden />
               {refreshing ? "Refreshing…" : "Refresh catalogue"}
