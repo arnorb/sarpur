@@ -203,33 +203,56 @@ test("the search field shows keyboard focus", async ({ page }) => {
   expect(ring).not.toBe("none");
 });
 
-test("Settings is a page with every section, and keeps unsaved changes", async ({ page }) => {
+test("Settings is a page with every section, and links to each", async ({ page }) => {
   await open(page);
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeFocused();
+  const links = page.getByRole("navigation", { name: "Settings sections" });
   for (const section of ["This browser", "Automatic downloads", "Library", "Plex", "Import"]) {
     await expect(page.getByRole("region", { name: section })).toBeVisible();
+    await expect(links.getByRole("link", { name: section })).toBeVisible();
   }
+  await links.getByRole("link", { name: "Plex" }).click();
+  await expect(page).toHaveURL(/\/settings#plex$/);
+  await expect(page.getByRole("heading", { name: "Plex" })).toBeFocused();
+});
+
+test("Settings save automatically and say so", async ({ page }) => {
+  await open(page, "/settings");
+  const saves: unknown[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/settings") && r.method() === "POST") saves.push(r.postDataJSON());
+  });
+
+  // Text is saved once typing pauses, not per keystroke.
+  const plex = page.getByRole("region", { name: "Plex" });
+  const folder = plex.getByLabel("Only this folder (optional)");
+  await folder.fill("");
+  await folder.pressSequentially("/plex-e2e");
+  await expect(plex.getByRole("status")).toHaveText("Saved");
+  expect(saves.length).toBeLessThanOrEqual(2);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Plex" }).getByLabel("Only this folder (optional)")).toHaveValue("/plex-e2e");
+
+  // A too-short interval stays as typed and isn't saved until leaving the field corrects it.
   const automatic = page.getByRole("region", { name: "Automatic downloads" });
   const interval = automatic.getByRole("spinbutton", { name: "Check every (minutes)" });
-  await expect(automatic.getByRole("button", { name: "Saved" })).toBeVisible();
-  // The typed number stays as typed (no clamping per keystroke)…
-  await interval.fill("");
-  await interval.pressSequentially("15");
-  await expect(interval).toHaveValue("15");
+  saves.length = 0;
   await interval.fill("3");
+  await page.waitForTimeout(1000);
+  await expect(interval).toHaveValue("3");
+  expect(saves).toEqual([]);
   await interval.blur();
-  // …and is corrected only on leaving the field.
   await expect(interval).toHaveValue("5");
-  const auto = automatic.getByRole("checkbox", { name: /automatically/ });
-  await auto.check();
-  // Editing another section leaves this one's unsaved changes alone.
-  const library = page.getByRole("region", { name: "Library" });
-  await library.getByLabel("Shows subfolder").fill("Shows-edited");
-  await expect(auto).toBeChecked();
-  await expect(automatic.getByRole("button", { name: "Save changes" })).toBeVisible();
-  await expect(library.getByRole("button", { name: "Save changes" })).toBeVisible();
+  await expect(automatic.getByRole("status")).toHaveText("Saved");
+  expect(saves).toEqual([expect.objectContaining({ autoIntervalMinutes: 5 })]);
+
+  // The browser's own choice is saved at once.
+  const browser = page.getByRole("region", { name: "This browser" });
+  await browser.getByRole("radio", { name: "Download to library" }).check();
+  await expect(browser.getByRole("status")).toHaveText("Saved");
+  await browser.getByRole("radio", { name: "Download to this computer" }).check();
 
   // An error from an action in Settings is shown on the page.
   const importing = page.getByRole("region", { name: "Import" });

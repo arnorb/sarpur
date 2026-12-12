@@ -49,7 +49,8 @@ type Store = {
   logout(): Promise<void>;
   loadShows(query: string): Promise<void>;
   refreshCatalogue(): Promise<void>;
-  saveSettings(patch: Partial<Settings>): Promise<boolean>;
+  /** Saves and returns the saved settings, or null after showing the error. */
+  saveSettings(patch: Partial<Settings>): Promise<Settings | null>;
   setFollowed(sid: string, follow: boolean): Promise<void>;
   removeFollowSid(follow: Follow, sid: string): Promise<void>;
   unfollow(follow: Follow): Promise<void>;
@@ -290,12 +291,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       async saveSettings(patch) {
         try {
-          setSettings(await api.saveSettings(patch));
-          say("Settings saved.");
-          return true;
+          const saved = await api.saveSettings(patch);
+          setSettings(saved);
+          return saved;
         } catch (error) {
           fail(error, "Couldn't save the settings");
-          return false;
+          return null;
         }
       },
       async setFollowed(sid, follow) {

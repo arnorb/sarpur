@@ -1,5 +1,6 @@
-import { type ComponentType, useEffect, useState } from "react";
-import { FolderOpen } from "lucide-react";
+import { type ComponentType, createContext, useContext, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Check, FolderOpen } from "lucide-react";
 import { api } from "@/api/client";
 import type { ImportApplied, ImportPreview, ImportReport, Quality, ScanStatus, Settings } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -35,54 +36,124 @@ const BODIES: Record<Section, ComponentType> = {
 export function SettingsPage() {
   usePageTitle("Settings");
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-3xl">
       <h1 tabIndex={-1} className="text-xl font-semibold text-slate-100 focus:outline-none">
         Settings
       </h1>
-      {SECTIONS.map(({ id, title }) => {
-        const Body = BODIES[id];
-        return (
-          <section key={id} aria-labelledby={id} className="scroll-mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <h2 id={id} tabIndex={-1} className="mb-4 text-base font-semibold text-slate-100 focus:outline-none">
-              {title}
-            </h2>
-            <Body />
-          </section>
-        );
-      })}
+      <p className="mt-1 text-sm text-slate-300">Changes are saved automatically.</p>
+      <nav aria-label="Settings sections" className="mt-3">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {SECTIONS.map(({ id, title }) => (
+            <li key={id}>
+              <Link
+                to={{ hash: id }}
+                className="rounded text-sky-200 underline-offset-2 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              >
+                {title}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="mt-6 divide-y divide-slate-800 border-t border-slate-800">
+        {SECTIONS.map(({ id, title }) => (
+          <SettingsSection key={id} id={id} title={title} Body={BODIES[id]} />
+        ))}
+      </div>
     </div>
   );
 }
 
-/** Edits a copy of the settings and saves only the given keys. */
-function useDraft<K extends keyof Settings>(keys: K[]) {
-  const { settings, saveSettings } = useStore();
-  const [draft, setDraft] = useState<Pick<Settings, K> | null>(null);
+type SaveState = "idle" | "saving" | "saved" | "failed";
+
+/** Lets a section's fields report their saving to the section's heading. */
+const SaveReport = createContext<(state: SaveState) => void>(() => undefined);
+
+function SettingsSection({ id, title, Body }: { id: Section; title: string; Body: ComponentType }) {
+  const [state, setState] = useState<SaveState>("idle");
+  // "Saved" shows for a few seconds after each save.
   useEffect(() => {
-    if (settings && !draft) setDraft(Object.fromEntries(keys.map((k) => [k, settings[k]])) as Pick<Settings, K>);
+    if (state !== "saved") return;
+    const timer = window.setTimeout(() => setState("idle"), 4000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  return (
+    <section aria-labelledby={id} className="scroll-mt-4 py-6">
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 id={id} tabIndex={-1} className="text-base font-semibold text-slate-100 focus:outline-none">
+          {title}
+        </h2>
+        {/* Always in the document, so screen readers announce each change. */}
+        <span role="status" className={`flex items-center gap-1 text-xs ${state === "failed" ? "text-rose-200" : "text-emerald-200"}`}>
+          {state === "saving" ? "Saving…" : null}
+          {state === "saved" ? (
+            <>
+              <Check className="h-3.5 w-3.5" aria-hidden />
+              Saved
+            </>
+          ) : null}
+          {state === "failed" ? "Not saved" : null}
+        </span>
+      </div>
+      <SaveReport.Provider value={setState}>
+        <Body />
+      </SaveReport.Provider>
+    </section>
+  );
+}
+
+/** How long after the last change a section is saved, so typing isn't saved per keystroke. */
+const SAVE_DELAY_MS = 600;
+
+const pick = <K extends keyof Settings>(settings: Settings, keys: K[]) => Object.fromEntries(keys.map((k) => [k, settings[k]])) as Pick<Settings, K>;
+
+/**
+ * Edits a copy of the given settings and saves it shortly after each change.
+ * A draft that `valid` rejects waits (the field corrects it on leaving it).
+ */
+function useDraft<K extends keyof Settings>(keys: K[], valid?: (draft: Pick<Settings, K>) => boolean) {
+  const { settings, saveSettings } = useStore();
+  const report = useContext(SaveReport);
+  const [draft, setDraft] = useState<Pick<Settings, K> | null>(null);
+  const latest = useRef(draft);
+  latest.current = draft;
+  useEffect(() => {
+    if (settings && !draft) setDraft(pick(settings, keys));
   }, [settings, draft, keys]);
   const set = <F extends K>(key: F, value: Settings[F]) => setDraft((d) => (d ? { ...d, [key]: value } : d));
   const dirty = !!draft && !!settings && keys.some((k) => draft[k] !== settings[k]);
-  const save = async (fix?: (d: Pick<Settings, K>) => Pick<Settings, K>) => {
-    if (!draft) return;
-    const value = fix ? fix(draft) : draft;
-    if (value !== draft) setDraft(value);
-    await saveSettings(value);
-  };
-  return { draft, set, save, dirty };
-}
-
-/** "Save changes" while the section has unsaved changes, else "Saved". */
-function SaveButton({ dirty, onSave }: { dirty: boolean; onSave: () => void }) {
-  return (
-    <Button size="sm" variant={dirty ? "default" : "secondary"} aria-disabled={!dirty} onClick={() => dirty && onSave()}>
-      {dirty ? "Save changes" : "Saved"}
-    </Button>
+  const ready = dirty && !!draft && (!valid || valid(draft));
+  // The store's functions change with its state (download progress, say),
+  // which mustn't restart the wait.
+  const saveRef = useRef(saveSettings);
+  saveRef.current = saveSettings;
+  const pending = useRef<Pick<Settings, K> | null>(null);
+  useEffect(() => {
+    pending.current = ready ? draft : null;
+    if (!ready || !draft) return;
+    const timer = window.setTimeout(async () => {
+      pending.current = null;
+      report("saving");
+      const saved = await saveRef.current(draft);
+      report(saved ? "saved" : "failed");
+      // Take the server's version (it may tidy a value) unless there are newer edits.
+      if (saved && latest.current === draft) setDraft(pick(saved, keys));
+    }, SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [ready, draft, keys, report]);
+  // Leaving the page doesn't lose the last edit.
+  useEffect(
+    () => () => {
+      if (pending.current) void saveRef.current(pending.current);
+    },
+    [],
   );
+  return { draft, set };
 }
 
 function BrowserSection() {
   const { mainAction, setMainAction, say, fail, session, logout } = useStore();
+  const report = useContext(SaveReport);
   const [folder, setFolder] = useState<DirectoryHandle | null>(null);
   const picker = folderPickerAvailable();
   useEffect(() => {
@@ -96,7 +167,10 @@ function BrowserSection() {
         <div className="flex flex-wrap gap-4 text-sm text-slate-100">
           {(["web", "library"] as const).map((mode) => (
             <label key={mode} className="flex items-center gap-2">
-              <input type="radio" name="main-action" className="accent-sky-500" checked={mainAction === mode} onChange={() => setMainAction(mode)} />
+              <input type="radio" name="main-action" className="accent-sky-500" checked={mainAction === mode} onChange={() => {
+                  setMainAction(mode);
+                  report("saved");
+                }} />
               {mode === "web" ? "Download to this computer" : "Download to library"}
             </label>
           ))}
@@ -158,9 +232,10 @@ const AUTOMATION_KEYS: ("autoEnabled" | "autoIntervalMinutes")[] = ["autoEnabled
 
 const MIN_INTERVAL = 5;
 const clampInterval = (minutes: number) => (minutes > 0 ? Math.max(MIN_INTERVAL, Math.round(minutes)) : 60);
+const validInterval = (d: { autoIntervalMinutes: number }) => d.autoIntervalMinutes === clampInterval(d.autoIntervalMinutes);
 
 function AutomationSection() {
-  const { draft, set, save, dirty } = useDraft(AUTOMATION_KEYS);
+  const { draft, set } = useDraft(AUTOMATION_KEYS, validInterval);
   const { runStatus } = useStore();
   if (!draft) return <p className="text-sm text-slate-300">Loading…</p>;
   const tooShort = draft.autoIntervalMinutes > 0 && draft.autoIntervalMinutes < MIN_INTERVAL;
@@ -186,7 +261,6 @@ function AutomationSection() {
       <p className="text-xs text-slate-300">
         Last run: {runStatus?.lastRunAt ? `${formatDate(runStatus.lastRunAt)}, ${runStatus.lastRunMessage ?? ""}` : "never"}. See Following for details.
       </p>
-      <SaveButton dirty={dirty} onSave={() => void save((d) => ({ ...d, autoIntervalMinutes: clampInterval(d.autoIntervalMinutes) }))} />
     </div>
   );
 }
@@ -200,7 +274,7 @@ const LIBRARY_KEYS: ("libraryRootDir" | "showsSubdir" | "moviesSubdir" | "sports
 ];
 
 function LibrarySection() {
-  const { draft, set, save, dirty } = useDraft(LIBRARY_KEYS);
+  const { draft, set } = useDraft(LIBRARY_KEYS);
   const [scan, setScan] = useState<ScanStatus | null>(null);
   const { fail } = useStore();
   useEffect(() => {
@@ -239,9 +313,7 @@ function LibrarySection() {
           <option value="Normal">Normal</option>
         </select>
       </Field>
-      <SaveButton dirty={dirty} onSave={() => void save()} />
-
-      <div className="border-t border-slate-800 pt-4">
+      <div className="pt-2">
         <p className="text-sm font-medium text-slate-200">Library scan</p>
         <p className="mt-1 text-xs text-slate-300">
           Finds RÚV files in the library by their tags, so nothing already there is downloaded again. It runs at startup and before each follow run.
@@ -273,7 +345,7 @@ const PLEX_KEYS: ("plexBaseUrl" | "plexToken" | "plexLibrarySectionId" | "plexLi
 ];
 
 function PlexSection() {
-  const { draft, set, save, dirty } = useDraft(PLEX_KEYS);
+  const { draft, set } = useDraft(PLEX_KEYS);
   const { lastPlex, fail } = useStore();
   const [result, setResult] = useState(lastPlex);
   useEffect(() => setResult(lastPlex), [lastPlex]);
@@ -296,7 +368,6 @@ function PlexSection() {
         <Input value={draft.plexLibraryPath} onChange={(e) => set("plexLibraryPath", e.target.value)} />
       </Field>
       <div className="flex flex-wrap items-center gap-2">
-        <SaveButton dirty={dirty} onSave={() => void save()} />
         <Button size="sm" variant="secondary" onClick={() => api.refreshPlex().then(setResult, (error) => fail(error, "Couldn't reach Plex"))}>
           Refresh Plex now
         </Button>
