@@ -63,10 +63,10 @@ export function DownloadDock() {
     return (
       <section
         aria-label="Downloading"
-        className="sticky bottom-0 z-20 mx-0 flex flex-wrap items-center gap-x-5 gap-y-2.5 border border-b-0 border-line-strong bg-panel px-4 py-3 shadow-[0_-12px_32px_rgba(0,0,0,0.35)] md:mx-7 md:rounded-t-xl"
+        className="sticky bottom-0 z-20 mx-0 flex flex-wrap items-center gap-x-5 gap-y-2.5 border border-b-0 border-line-strong bg-panel px-4 py-2.5 shadow-[0_-12px_32px_rgba(0,0,0,0.5)] md:ml-auto md:mr-7 md:w-[560px] md:max-w-[calc(100%-3.5rem)] md:rounded-t-xl"
       >
         <h2 className="text-sm font-semibold tabular-nums">Downloading {active.length}</h2>
-        {(running.length ? running : active).slice(0, 2).map((job) => (
+        {(running.length ? running : active).slice(0, 1).map((job) => (
           <div key={job.id} className="flex min-w-0 flex-1 basis-60 items-center gap-2.5">
             <span lang="is" className="truncate text-sm">
               {job.title}
@@ -77,9 +77,9 @@ export function DownloadDock() {
             <span className="font-mono text-xs text-slate-300">{job.state === "queued" ? "waiting" : `${Math.round(job.progress)}%`}</span>
           </div>
         ))}
-        <Button ref={openRef} size="sm" variant="ghost" aria-expanded={false} className="ml-auto h-8 text-accent hover:text-accent-hover" onClick={() => setOpen(true)}>
+        <Button ref={openRef} size="sm" variant="ghost" aria-expanded={false} aria-label="Open downloads" className="ml-auto h-8 text-accent hover:text-accent-hover" onClick={() => setOpen(true)}>
           <ChevronUp className="mr-1.5 h-4 w-4" aria-hidden />
-          Open downloads
+          Open
         </Button>
       </section>
     );
@@ -88,7 +88,7 @@ export function DownloadDock() {
   return (
     <aside
       aria-label="Download queue"
-      className="sticky bottom-0 z-20 mx-0 flex max-h-[50dvh] flex-col border border-b-0 border-line-strong bg-panel shadow-[0_-12px_32px_rgba(0,0,0,0.5)] md:mx-7 md:rounded-t-xl"
+      className="sticky bottom-0 z-20 mx-0 flex max-h-[50dvh] flex-col border border-b-0 border-line-strong bg-panel shadow-[0_-12px_32px_rgba(0,0,0,0.5)] md:ml-auto md:mr-7 md:w-[560px] md:max-w-[calc(100%-3.5rem)] md:rounded-t-xl"
     >
       <div className="flex items-center gap-3 border-b border-line-strong py-1.5 pl-4 pr-2">
         <h2 ref={headingRef} tabIndex={-1} className="rounded text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
