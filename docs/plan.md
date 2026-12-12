@@ -41,6 +41,7 @@ Last updated: 2026-12-12.
 | Downloads, Settings, colours | Done | Released in `v0.2.6`. Each download has an X (stops an active one, removes a finished one) and one Clear empties the list, asking first when downloads are active (Stop and clear all, or Clear finished). The All / Active / Done / Stopped filter is gone and the panel is one line per job. Settings sits under the status card. The theme is blue and white on black (errors are white, not red). Playwright test rewritten for the X and Clear. |
 | Wide images, hidden filters | Done | Released in `v0.2.7`. Catalogue items carry `wideUrl` (episode image, else series image; RÚV sends 960×540) and Home's wide cards use it rather than cropping the portrait. The browse filter column is hidden until the Filters button in the header shows it (remembered in the browser; the button counts active filters). |
 | Page width | Done | Released in `v0.2.8`. The page column is at most 1440 px wide, centred, so Home and the other pages don't stretch across wide screens. |
+| Home without a time range | Done | Released in `v0.2.9`. The Today / 7 days / 30 days switch is gone: each lane shows the newest of its type, and the badge counts what appeared in the last 7 days. |
 
 ### Decisions since approval
 
