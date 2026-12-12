@@ -235,9 +235,14 @@ export function SeriesPage() {
                           </span>
                         ) : null}
                       </div>
-                      <StatusDot tone={status.tone} className="w-36 text-slate-200">
-                        {status.label}
-                      </StatusDot>
+                      {show.downloadState === "library" && status.tone === "done" ? (
+                        // The check button says it.
+                        <span className="w-36" />
+                      ) : (
+                        <StatusDot tone={status.tone} className="w-36 text-slate-200">
+                          {status.label}
+                        </StatusDot>
+                      )}
                       <EpisodeActions show={show} onChoose={(mode) => choose([show], mode)} />
                     </li>
                   );

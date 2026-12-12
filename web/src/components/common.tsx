@@ -50,12 +50,10 @@ export function ModalDialog({
 export function SubtitleBadges({ show }: { show: Show }) {
   const is = show.subtitleLanguages.includes("is");
   const en = show.subtitleLanguages.includes("en");
-  if (!is && !en && !show.englishSubtitled && !show.downloadState) return null;
+  if (!is && !en && !show.englishSubtitled && show.downloadState !== "recorded") return null;
   return (
     <div className="mt-1 flex flex-wrap gap-1">
-      {show.downloadState === "library" ? (
-        <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] text-accent">In library</span>
-      ) : show.downloadState === "recorded" ? (
+      {show.downloadState === "recorded" ? (
         <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] text-slate-200">Downloaded before</span>
       ) : null}
       {is ? <span className="rounded bg-track px-1.5 py-0.5 font-mono text-[11px] text-slate-200">IS subtitles</span> : null}
@@ -116,7 +114,27 @@ export function EpisodeActions({ show, onChoose }: { show: Show; onChoose: (mode
           Include in follow runs
         </Button>
       ) : null}
-      {order.map((mode, index) => (
+      {order.map((mode, index) =>
+        mode === "library" && show.downloadState === "library" ? (
+          // In the library already: an inactive check the size of the Library button.
+          <Button
+            key={mode}
+            size="sm"
+            variant="secondary"
+            aria-disabled
+            aria-label={`${show.displayTitle} is in the library`}
+            title="In the library"
+            className={cn("relative h-8 cursor-default text-accent hover:bg-transparent", index > 0 && "w-8 px-0")}
+          >
+            {index === 0 ? (
+              <span className="invisible flex items-center" aria-hidden>
+                <Library className="mr-1.5 h-4 w-4" />
+                Library
+              </span>
+            ) : null}
+            <Check className={cn("h-4 w-4", index === 0 && "absolute inset-0 m-auto")} aria-hidden />
+          </Button>
+        ) : (
         <Button
           key={mode}
           size="sm"
@@ -135,7 +153,8 @@ export function EpisodeActions({ show, onChoose }: { show: Show; onChoose: (mode
           {mode === "web" ? <Download className={cn("h-4 w-4", index === 0 && "mr-1.5")} aria-hidden /> : <Library className={cn("h-4 w-4", index === 0 && "mr-1.5")} aria-hidden />}
           {index === 0 ? (mode === "web" ? "Download" : "Library") : null}
         </Button>
-      ))}
+        ),
+      )}
     </div>
   );
 }

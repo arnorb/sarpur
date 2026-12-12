@@ -101,9 +101,11 @@ function NewCard({ show, onChoose }: { show: Show; onChoose: (mode: "web" | "lib
             </span>
           ) : null}
           <span className="truncate text-xs text-slate-300">{meta}</span>
-          <StatusDot tone={status.tone} className="mt-1 text-[11px]">
-            {show.isFollowed && status.tone === "idle" ? "Following" : status.label}
-          </StatusDot>
+          {inLibrary && status.tone === "done" ? null : (
+            <StatusDot tone={status.tone} className="mt-1 text-[11px]">
+              {show.isFollowed && status.tone === "idle" ? "Following" : status.label}
+            </StatusDot>
+          )}
         </div>
         {inLibrary ? (
           <span title="In your library" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line-strong text-accent">
