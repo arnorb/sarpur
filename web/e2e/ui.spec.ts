@@ -211,12 +211,16 @@ test("a category chosen with the mouse filters the series", async ({ page }) => 
   await open(page);
   const grid = page.getByRole("list", { name: "Series" });
   await expect(grid.getByRole("listitem")).toHaveCount(3);
+  // The filters are hidden until the Filters button shows them.
   const categories = page.getByRole("group", { name: "Category" });
+  await expect(categories).toHaveCount(0);
+  await page.getByRole("button", { name: "Filters" }).click();
   // On the label's text, not the checkbox.
   await categories.getByText("Barnaefni").click();
   await expect(categories.getByRole("checkbox", { name: /Barnaefni/ })).toBeChecked();
   await expect(grid.getByRole("listitem")).toHaveCount(1);
   await expect(grid.getByRole("link", { name: "Krakkafréttir" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Filters 1" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(grid.getByRole("listitem")).toHaveCount(3);
 });

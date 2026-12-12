@@ -22,6 +22,8 @@ export type Show = {
   contentType: ContentType;
   englishSubtitled: boolean;
   posterUrl: string | null;
+  /** A wide (16:9) image: the episode's, else the series'. */
+  wideUrl: string | null;
   subtitleLanguages: string[];
   episodeDescription: string | null;
   seriesDescription: string | null;

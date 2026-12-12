@@ -26,6 +26,9 @@ pub struct CatalogueItem {
     pub english_subtitled: bool,
     /// `/api/poster?url=…` for the portrait, series or episode image.
     pub poster_url: Option<String>,
+    /// `/api/poster?url=…` for a wide (16:9) image: the episode's, else the
+    /// series'.
+    pub wide_url: Option<String>,
     /// The subtitle tracks' names, lowercased and sorted.
     pub subtitle_languages: Vec<String>,
     pub episode_description: Option<String>,
@@ -100,11 +103,14 @@ impl CatalogueItem {
         };
         // gui_api's choice: the first of portrait, series and episode image
         // that is set, if the proxy allows it.
-        let poster_url = ["portrait_image", "series_image", "episode_image"]
-            .iter()
-            .filter_map(|key| value.get(*key).and_then(Value::as_str))
-            .find(|url| !url.trim().is_empty())
-            .and_then(crate::posters::proxy_path);
+        let first_image = |keys: &[&str]| {
+            keys.iter()
+                .filter_map(|key| value.get(*key).and_then(Value::as_str))
+                .find(|url| !url.trim().is_empty())
+                .and_then(crate::posters::proxy_path)
+        };
+        let poster_url = first_image(&["portrait_image", "series_image", "episode_image"]);
+        let wide_url = first_image(&["episode_image", "series_image"]);
         let mut subtitle_languages: Vec<String> = value
             .get("subtitles")
             .and_then(Value::as_array)
@@ -174,6 +180,7 @@ impl CatalogueItem {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             poster_url,
+            wide_url,
             subtitle_languages,
         })
     }
@@ -360,6 +367,8 @@ mod tests {
             hits[0].poster_url.as_deref(),
             Some("/api/poster?url=https%3A%2F%2Fmyndir.ruv.is%2Fp.jpg")
         );
+        // The series image's host isn't allowed, and there is no episode image.
+        assert_eq!(hits[0].wide_url, None);
         assert_eq!(hits[0].subtitle_languages, ["en", "is"]);
         let movie = catalogue.get("mov1").unwrap();
         assert_eq!(movie.content_type, "movie_or_docu");

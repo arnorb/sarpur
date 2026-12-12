@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Heart } from "lucide-react";
+import { Heart, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ContentType, DownloadMode } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -86,12 +86,34 @@ export function BrowsePage({ type }: { type: ContentType }) {
   };
   const filtered =
     filters.categories.length > 0 || filters.subtitles !== "all" || filters.followedOnly || filters.library.length < LIBRARY_STATUSES.length;
+  const activeFilters =
+    filters.categories.length + (filters.subtitles !== "all" ? 1 : 0) + (filters.followedOnly ? 1 : 0) + (filters.library.length < LIBRARY_STATUSES.length ? 1 : 0);
+  const [showFilters, setShowFiltersState] = useState(loadShowFilters);
+  const setShowFilters = (on: boolean) => {
+    setShowFiltersState(on);
+    try {
+      localStorage.setItem(FILTERS_KEY, on ? "1" : "0");
+    } catch {
+      // Not remembered; fine.
+    }
+  };
   const clearFilters = () => setFilters({ ...filters, categories: [], subtitles: "all", followedOnly: false, library: LIBRARY_STATUSES.map((s) => s.id) });
 
   return (
     <>
       <PageHeader title={query ? `${heading}: “${query}”` : heading}>
         <SearchField />
+        <Button
+          variant={showFilters ? "secondary" : "ghost"}
+          aria-expanded={showFilters}
+          aria-controls="browse-filters"
+          className="h-10 gap-2 border border-line-strong px-3 text-sm"
+          onClick={() => setShowFilters(!showFilters)}
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden />
+          Filters
+          {activeFilters > 0 ? <span className="rounded-full bg-accent px-1.5 font-mono text-[11px] font-medium leading-5 text-rail">{activeFilters}</span> : null}
+        </Button>
         <label className="flex items-center gap-2 text-sm text-slate-300">
           Sort
           <select
@@ -121,59 +143,61 @@ export function BrowsePage({ type }: { type: ContentType }) {
       </PageHeader>
 
       <div className="flex flex-1 flex-col gap-6 px-4 pb-8 pt-6 md:flex-row md:gap-7 md:px-7">
-        <FilterRail>
-          <fieldset className="flex flex-col gap-1">
-            <legend className={legend}>Status</legend>
-            {LIBRARY_STATUSES.map((s) => (
-              <Check
-                key={s.id}
-                label={s.label}
-                n={statusCounts[s.id]}
-                checked={filters.library.includes(s.id)}
-                onChange={(on) => setFilters({ ...filters, library: on ? [...filters.library, s.id] : filters.library.filter((l) => l !== s.id) })}
-              />
-            ))}
-            <Check label="Following only" n={statusCounts.followed} checked={filters.followedOnly} onChange={(on) => setFilters({ ...filters, followedOnly: on })} />
-          </fieldset>
-          {categories.length > 0 ? (
-            <fieldset className="flex min-h-0 flex-col gap-1">
-              <legend className={legend}>Category</legend>
-              <div className="-mr-2 flex max-h-72 flex-col gap-1 overflow-y-auto overscroll-contain pr-2">
-                {categories.map((c) => (
-                  <Check
-                    key={c.name}
-                    label={<span lang="is">{c.name}</span>}
-                    n={c.n}
-                    checked={filters.categories.includes(c.name)}
-                    onChange={(on) =>
-                      setFilters({ ...filters, categories: on ? [...filters.categories, c.name] : filters.categories.filter((x) => x !== c.name) })
-                    }
-                  />
-                ))}
-              </div>
-            </fieldset>
-          ) : null}
-          <fieldset className="flex flex-col gap-1">
-            <legend className={legend}>Subtitles</legend>
-            {SUBTITLES.map((s) => (
-              <label key={s.value} className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-slate-200">
-                <input
-                  type="radio"
-                  name="subtitles"
-                  className="h-4 w-4 accent-accent"
-                  checked={filters.subtitles === s.value}
-                  onChange={() => setFilters({ ...filters, subtitles: s.value })}
+        {showFilters ? (
+          <FilterRail>
+            <fieldset className="flex flex-col gap-1">
+              <legend className={legend}>Status</legend>
+              {LIBRARY_STATUSES.map((s) => (
+                <Check
+                  key={s.id}
+                  label={s.label}
+                  n={statusCounts[s.id]}
+                  checked={filters.library.includes(s.id)}
+                  onChange={(on) => setFilters({ ...filters, library: on ? [...filters.library, s.id] : filters.library.filter((l) => l !== s.id) })}
                 />
-                {s.label}
-              </label>
-            ))}
-          </fieldset>
-          {filtered ? (
-            <button type="button" className={`self-start rounded text-sm text-accent hover:text-accent-hover ${focusRing}`} onClick={clearFilters}>
-              Clear filters
-            </button>
-          ) : null}
-        </FilterRail>
+              ))}
+              <Check label="Following only" n={statusCounts.followed} checked={filters.followedOnly} onChange={(on) => setFilters({ ...filters, followedOnly: on })} />
+            </fieldset>
+            {categories.length > 0 ? (
+              <fieldset className="flex min-h-0 flex-col gap-1">
+                <legend className={legend}>Category</legend>
+                <div className="-mr-2 flex max-h-72 flex-col gap-1 overflow-y-auto overscroll-contain pr-2">
+                  {categories.map((c) => (
+                    <Check
+                      key={c.name}
+                      label={<span lang="is">{c.name}</span>}
+                      n={c.n}
+                      checked={filters.categories.includes(c.name)}
+                      onChange={(on) =>
+                        setFilters({ ...filters, categories: on ? [...filters.categories, c.name] : filters.categories.filter((x) => x !== c.name) })
+                      }
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+            <fieldset className="flex flex-col gap-1">
+              <legend className={legend}>Subtitles</legend>
+              {SUBTITLES.map((s) => (
+                <label key={s.value} className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-slate-200">
+                  <input
+                    type="radio"
+                    name="subtitles"
+                    className="h-4 w-4 accent-accent"
+                    checked={filters.subtitles === s.value}
+                    onChange={() => setFilters({ ...filters, subtitles: s.value })}
+                  />
+                  {s.label}
+                </label>
+              ))}
+            </fieldset>
+            {filtered ? (
+              <button type="button" className={`self-start rounded text-sm text-accent hover:text-accent-hover ${focusRing}`} onClick={clearFilters}>
+                Clear filters
+              </button>
+            ) : null}
+          </FilterRail>
+        ) : null}
 
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="mb-3 font-mono text-xs tabular-nums text-slate-300" aria-live="polite">
@@ -234,18 +258,22 @@ export function BrowsePage({ type }: { type: ContentType }) {
 
 const legend = "mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400";
 
-/** The filters: a column beside the results, folded away on a phone. */
+const FILTERS_KEY = "sarpur.filtersOpen";
+function loadShowFilters(): boolean {
+  try {
+    return localStorage.getItem(FILTERS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** The filters: a column beside the results (above them on a phone), shown
+ * with the Filters button in the header. */
 function FilterRail({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(() => window.matchMedia("(min-width: 768px)").matches);
   return (
-    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="shrink-0 md:w-56">
-      <summary className={`mb-3 flex h-10 cursor-pointer list-none items-center rounded-lg border border-line-strong px-3 text-sm md:hidden ${focusRing}`}>
-        Filters
-      </summary>
-      <form aria-label="Filters" onSubmit={(e) => e.preventDefault()} className="flex flex-col gap-6 md:sticky md:top-6">
-        {children}
-      </form>
-    </details>
+    <form id="browse-filters" aria-label="Filters" onSubmit={(e) => e.preventDefault()} className="flex shrink-0 flex-col gap-6 md:sticky md:top-6 md:w-56 md:self-start">
+      {children}
+    </form>
   );
 }
 

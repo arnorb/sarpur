@@ -91,7 +91,7 @@ function NewCard({ show, onChoose }: { show: Show; onChoose: (mode: "web" | "lib
   return (
     <li className="flex w-[248px] shrink-0 snap-start flex-col overflow-hidden rounded-[10px] border border-line bg-field">
       <Link to={`/title/${encodeURIComponent(show.sid)}`} tabIndex={-1} aria-hidden>
-        <Poster src={show.posterUrl} title={title} className="aspect-video" />
+        <Poster src={show.wideUrl ?? show.posterUrl} title={title} className="aspect-video" />
       </Link>
       <div className="flex items-start gap-2.5 p-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
