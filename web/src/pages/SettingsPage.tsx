@@ -1,70 +1,56 @@
-import { useEffect, useState } from "react";
+import { type ComponentType, useEffect, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { api } from "@/api/client";
 import type { ImportApplied, ImportPreview, ImportReport, Quality, ScanStatus, Settings } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field, LiveNotice, ModalDialog, NoticeBar } from "@/components/common";
+import { Field } from "@/components/common";
 import { type DirectoryHandle, folderPickerAvailable, loadDefaultFolder, pickFolder, storeDefaultFolder } from "@/lib/browser";
+import { usePageTitle } from "@/lib/page";
 import { formatDate } from "@/lib/shows";
 import { count } from "@/lib/utils";
 import { useStore } from "@/store";
 
-const SECTIONS = ["This browser", "Automatic downloads", "Library", "Plex", "Import"] as const;
-export type Section = (typeof SECTIONS)[number];
+/** The page's sections; `openSettings` links to one by its id. */
+export const SECTIONS = [
+  { id: "browser", title: "This browser" },
+  { id: "automatic-downloads", title: "Automatic downloads" },
+  { id: "library", title: "Library" },
+  { id: "plex", title: "Plex" },
+  { id: "import", title: "Import" },
+] as const;
+export type Section = (typeof SECTIONS)[number]["id"];
 
 const selectClass =
   "h-9 rounded-md border border-slate-500 bg-slate-800 px-2 text-base text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:text-sm";
 
-export function SettingsDialog({ onClose, initialSection = "This browser" }: { onClose: () => void; initialSection?: Section }) {
-  const [section, setSection] = useState<Section>(initialSection);
+const BODIES: Record<Section, ComponentType> = {
+  browser: BrowserSection,
+  "automatic-downloads": AutomationSection,
+  library: LibrarySection,
+  plex: PlexSection,
+  import: ImportSection,
+};
+
+export function SettingsPage() {
+  usePageTitle("Settings");
   return (
-    <ModalDialog onClose={onClose} labelledBy="settings-title" className="w-[calc(100%-1rem)] max-w-3xl rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
-      <div className="flex items-center justify-between border-b border-slate-800 p-4">
-        <h2 id="settings-title" className="text-lg font-semibold text-slate-100">
-          Settings
-        </h2>
-        <Button size="sm" variant="secondary" onClick={onClose}>
-          Close
-        </Button>
-      </div>
-      {/* Results of actions in here; the page's own notice is behind the backdrop. */}
-      <LiveNotice />
-      <NoticeBar className="mx-4 mt-3" />
-      <div className="flex flex-col md:flex-row">
-        <nav aria-label="Settings sections" className="flex flex-wrap gap-1 border-b border-slate-800 p-2 md:w-48 md:flex-col md:flex-nowrap md:border-b-0 md:border-r">
-          {SECTIONS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-current={section === s ? "page" : undefined}
-              onClick={() => setSection(s)}
-              className={`shrink-0 rounded-md px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${section === s ? "bg-sky-600/25 text-sky-100" : "text-slate-300 hover:bg-slate-800 hover:text-white"}`}
-            >
-              {s}
-            </button>
-          ))}
-        </nav>
-        {/* Every section stays mounted, so unsaved changes survive switching. */}
-        <div className="max-h-[70vh] min-w-0 flex-1 overflow-y-auto overscroll-contain p-4">
-          <div hidden={section !== "This browser"}>
-            <BrowserSection />
-          </div>
-          <div hidden={section !== "Automatic downloads"}>
-            <AutomationSection />
-          </div>
-          <div hidden={section !== "Library"}>
-            <LibrarySection />
-          </div>
-          <div hidden={section !== "Plex"}>
-            <PlexSection />
-          </div>
-          <div hidden={section !== "Import"}>
-            <ImportSection />
-          </div>
-        </div>
-      </div>
-    </ModalDialog>
+    <div className="max-w-3xl space-y-6">
+      <h1 tabIndex={-1} className="text-xl font-semibold text-slate-100 focus:outline-none">
+        Settings
+      </h1>
+      {SECTIONS.map(({ id, title }) => {
+        const Body = BODIES[id];
+        return (
+          <section key={id} aria-labelledby={id} className="scroll-mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <h2 id={id} tabIndex={-1} className="mb-4 text-base font-semibold text-slate-100 focus:outline-none">
+              {title}
+            </h2>
+            <Body />
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -118,49 +104,46 @@ function BrowserSection() {
         <p className="mt-1 text-xs text-slate-300">Remembered by this browser only.</p>
       </fieldset>
 
-      <div>
-        <p className="text-sm font-medium text-slate-200">Default folder for downloads to this computer</p>
-        <p className="mt-1 text-xs text-slate-300">
-          {picker
-            ? folder
-              ? `Currently “${folder.name}”, remembered by this browser.`
-              : "None: downloads go to the browser’s download folder."
-            : "This browser can’t remember a folder; its own download folder is used."}
-        </p>
-        <div className="mt-2 flex gap-2">
-          {folder ? (
+      {/* Only browsers that can pick a folder (Chromium) can remember one. */}
+      {picker ? (
+        <div>
+          <p className="text-sm font-medium text-slate-200">Default folder for downloads to this computer</p>
+          <p className="mt-1 text-xs text-slate-300">
+            {folder ? `Currently “${folder.name}”, remembered by this browser.` : "None: downloads go to the browser’s download folder."}
+          </p>
+          <div className="mt-2 flex gap-2">
+            {folder ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={async () => {
+                  await storeDefaultFolder(null);
+                  setFolder(null);
+                  say("The default folder was removed.");
+                }}
+              >
+                Forget
+              </Button>
+            ) : null}
             <Button
               size="sm"
-              variant="secondary"
               onClick={async () => {
-                await storeDefaultFolder(null);
-                setFolder(null);
-                say("The default folder was removed.");
+                try {
+                  const picked = await pickFolder();
+                  await storeDefaultFolder(picked);
+                  setFolder(picked);
+                  say(`Default folder set to ${picked.name}.`);
+                } catch (error) {
+                  if (!(error instanceof DOMException && error.name === "AbortError")) fail(error, "Couldn't set the folder");
+                }
               }}
             >
-              Forget
+              <FolderOpen className="mr-2 h-4 w-4" aria-hidden />
+              {folder ? "Change folder" : "Choose folder"}
             </Button>
-          ) : null}
-          <Button
-            size="sm"
-            disabled={!picker}
-            
-            onClick={async () => {
-              try {
-                const picked = await pickFolder();
-                await storeDefaultFolder(picked);
-                setFolder(picked);
-                say(`Default folder set to ${picked.name}.`);
-              } catch (error) {
-                if (!(error instanceof DOMException && error.name === "AbortError")) fail(error, "Couldn't set the folder");
-              }
-            }}
-          >
-            <FolderOpen className="mr-2 h-4 w-4" aria-hidden />
-            {folder ? "Change folder" : "Choose folder"}
-          </Button>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {session?.required ? (
         <Button size="sm" variant="secondary" onClick={() => void logout()}>

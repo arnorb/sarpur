@@ -32,7 +32,7 @@ export function FollowingPage() {
                 <button
                   type="button"
                   className="rounded text-sky-200 underline hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-                  onClick={() => openSettings("Automatic downloads")}
+                  onClick={() => openSettings("automatic-downloads")}
                 >
                   automatic downloads
                 </button>{" "}

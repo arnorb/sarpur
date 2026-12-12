@@ -148,13 +148,17 @@ test("the search field shows keyboard focus", async ({ page }) => {
   expect(ring).not.toBe("none");
 });
 
-test("Settings keeps unsaved changes and shows results inside the dialog", async ({ page }) => {
+test("Settings is a page with every section, and keeps unsaved changes", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Settings" }).click();
-  const dialog = page.getByRole("dialog", { name: "Settings" });
-  await dialog.getByRole("button", { name: "Automatic downloads", exact: true }).click();
-  const interval = dialog.getByRole("spinbutton", { name: "Check every (minutes)" });
-  await expect(dialog.getByRole("button", { name: "Saved" })).toBeVisible();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeFocused();
+  for (const section of ["This browser", "Automatic downloads", "Library", "Plex", "Import"]) {
+    await expect(page.getByRole("region", { name: section })).toBeVisible();
+  }
+  const automatic = page.getByRole("region", { name: "Automatic downloads" });
+  const interval = automatic.getByRole("spinbutton", { name: "Check every (minutes)" });
+  await expect(automatic.getByRole("button", { name: "Saved" })).toBeVisible();
   // The typed number stays as typed (no clamping per keystroke)…
   await interval.fill("");
   await interval.pressSequentially("15");
@@ -163,33 +167,49 @@ test("Settings keeps unsaved changes and shows results inside the dialog", async
   await interval.blur();
   // …and is corrected only on leaving the field.
   await expect(interval).toHaveValue("5");
-  const auto = dialog.getByRole("checkbox", { name: /automatically/ });
+  const auto = automatic.getByRole("checkbox", { name: /automatically/ });
   await auto.check();
-  await dialog.getByRole("button", { name: "Library", exact: true }).click();
-  await dialog.getByRole("button", { name: "Automatic downloads", exact: true }).click();
+  // Editing another section leaves this one's unsaved changes alone.
+  const library = page.getByRole("region", { name: "Library" });
+  await library.getByLabel("Shows subfolder").fill("Shows-edited");
   await expect(auto).toBeChecked();
-  await expect(dialog.getByRole("button", { name: "Save changes" })).toBeVisible();
+  await expect(automatic.getByRole("button", { name: "Save changes" })).toBeVisible();
+  await expect(library.getByRole("button", { name: "Save changes" })).toBeVisible();
 
-  // An error from an action in Settings is shown in the dialog, not behind it.
-  await dialog.getByRole("button", { name: "Import", exact: true }).click();
-  await dialog.getByLabel("ruvsarpur’s folder").fill("/no/such/folder");
-  await dialog.getByRole("button", { name: "Preview" }).click();
+  // An error from an action in Settings is shown on the page.
+  const importing = page.getByRole("region", { name: "Import" });
+  await importing.getByLabel("ruvsarpur’s folder").fill("/no/such/folder");
+  await importing.getByRole("button", { name: "Preview" }).click();
   // The visible notice (a span), not its screen-reader copy in the live region.
-  await expect(dialog.locator("span").filter({ hasText: /Couldn't preview the import/ })).toBeVisible();
+  await expect(page.locator("span").filter({ hasText: /Couldn't preview the import/ })).toBeVisible();
 });
 
-test("Escape closes Settings", async ({ page }) => {
+test("a link to a Settings section goes to that section", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Settings" }).click();
-  const dialog = page.getByRole("dialog", { name: "Settings" });
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Follow Ófærð" }).click();
+  await page.getByRole("link", { name: "Following" }).click();
+  await page.getByRole("button", { name: "automatic downloads" }).click();
+  await expect(page).toHaveURL(/\/settings#automatic-downloads$/);
+  await expect(page.getByRole("heading", { name: "Automatic downloads" })).toBeFocused();
+});
+
+test("the default folder setting shows only where the browser can pick a folder", async ({ page }) => {
+  await open(page, "/settings");
+  const browser = page.getByRole("region", { name: "This browser" });
+  await expect(browser.getByRole("button", { name: "Choose folder" })).toBeVisible();
+
+  await page.addInitScript(() => {
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
+  });
+  await page.reload();
+  await expect(browser.getByRole("radio", { name: "Download to this computer" })).toBeVisible();
+  await expect(browser.getByText("Default folder for downloads")).toHaveCount(0);
+  await expect(browser.getByRole("button", { name: "Choose folder" })).toHaveCount(0);
 });
 
 test.describe("at 320 px wide", () => {
   test.use({ viewport: { width: 320, height: 640 } });
-  for (const path of ["/", "/title/100", "/title/400", "/following"]) {
+  for (const path of ["/", "/title/100", "/title/400", "/following", "/settings"]) {
     test(`no horizontal scroll on ${path}`, async ({ page }) => {
       await open(page, path);
       // Also with the list view and the download queue showing.
@@ -198,16 +218,6 @@ test.describe("at 320 px wide", () => {
       expect(overflow).toBeLessThanOrEqual(0);
     });
   }
-  test("no horizontal scroll with Settings open", async ({ page }) => {
-    await open(page);
-    await page.getByRole("button", { name: "Settings" }).click();
-    for (const section of ["This browser", "Library", "Import"]) {
-      await page.getByRole("button", { name: section, exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: "Settings" });
-      const overflow = await dialog.evaluate((d) => d.scrollWidth - d.clientWidth);
-      expect(overflow, section).toBeLessThanOrEqual(0);
-    }
-  });
 });
 
 test.describe("text contrast is at least 4.5:1", () => {
@@ -236,10 +246,8 @@ test.describe("text contrast is at least 4.5:1", () => {
     await page.keyboard.press("Enter");
     await page.getByRole("link", { name: "Following" }).click();
     await check(page);
-    await page.getByRole("button", { name: "Settings" }).click();
-    for (const section of ["This browser", "Automatic downloads", "Library", "Plex", "Import"]) {
-      await page.getByRole("button", { name: section, exact: true }).click();
-      await check(page);
-    }
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+    await check(page);
   });
 });

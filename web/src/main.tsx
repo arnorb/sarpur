@@ -8,6 +8,7 @@ import { Layout } from "@/components/Layout";
 import { BrowsePage } from "@/pages/BrowsePage";
 import { FollowingPage } from "@/pages/FollowingPage";
 import { SeriesPage } from "@/pages/SeriesPage";
+import { SettingsPage } from "@/pages/SettingsPage";
 import { usePageTitle } from "@/lib/page";
 import { StoreProvider, useStore } from "@/store";
 import "./index.css";
@@ -80,6 +81,7 @@ function App() {
         <Route path="/" element={<BrowsePage />} />
         <Route path="/title/:sid" element={<SeriesPage />} />
         <Route path="/following" element={<FollowingPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<BrowsePage />} />
       </Route>
     </Routes>

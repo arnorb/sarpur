@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DownloadQueue } from "@/components/DownloadQueue";
 import { LiveNotice, NoticeBar } from "@/components/common";
-import { type Section, SettingsDialog } from "@/components/SettingsDialog";
+import type { Section } from "@/pages/SettingsPage";
 import { loadPosterColumns } from "@/lib/browser";
-import { useScrollRestoration } from "@/lib/page";
+import { scrollBehavior, useScrollRestoration } from "@/lib/page";
 import { DEFAULT_FILTERS, type Filters } from "@/lib/shows";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
@@ -23,7 +23,7 @@ export type BrowseState = {
   setPage: (p: number) => void;
   columns: number;
   setColumns: (c: number) => void;
-  /** Opens Settings, at a section if given. */
+  /** Goes to the Settings page, at a section if given. */
   openSettings: (section?: Section) => void;
 };
 
@@ -56,8 +56,7 @@ export function Layout() {
   const [view, setView] = useState<"poster" | "list">("poster");
   const [page, setPage] = useState(1);
   const [columns, setColumns] = useState(loadPosterColumns);
-  const [settingsOpen, setSettingsOpen] = useState<Section | null>(null);
-  const openSettings = (section: Section = "This browser") => setSettingsOpen(section);
+  const openSettings = (section?: Section) => navigate(section ? `/settings#${section}` : "/settings");
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -70,16 +69,24 @@ export function Layout() {
 
   useEffect(() => setSearch(store.query), [store.query]);
 
-  // After navigating, move focus to the new page's heading so keyboard and
-  // screen-reader users start there (each page sets its own title).
+  // After navigating, move focus to the new page's heading (or the heading
+  // the address points at) so keyboard and screen-reader users start there
+  // (each page sets its own title).
   useEffect(() => {
+    const target = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+    if (target) {
+      target.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+      target.focus({ preventScroll: true });
+      firstPath.current = false;
+      return;
+    }
     if (firstPath.current) {
       firstPath.current = false;
       return;
     }
     const heading = contentRef.current?.querySelector<HTMLElement>("h1");
     (heading ?? contentRef.current)?.focus({ preventScroll: true });
-  }, [location.pathname]);
+  }, [location.pathname, location.hash]);
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();
@@ -134,10 +141,10 @@ export function Layout() {
               <span className="sr-only md:not-sr-only">Following</span>
             </NavLink>
           </nav>
-          <button type="button" className={navClass(false)} onClick={() => openSettings()}>
+          <NavLink to="/settings" className={({ isActive }) => navClass(isActive)}>
             <SettingsIcon className="h-5 w-5 shrink-0" aria-hidden />
             <span className="sr-only md:not-sr-only">Settings</span>
-          </button>
+          </NavLink>
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col">
@@ -235,7 +242,7 @@ export function Layout() {
             {store.settings && !store.settings.autoEnabled && followedCount > 0 ? (
               <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/50 bg-amber-950 px-4 py-2 text-sm text-amber-100">
                 <span>Followed shows aren’t downloaded: automatic downloads are off.</span>
-                <Button size="sm" className="h-7 px-3 text-xs" onClick={() => openSettings("Automatic downloads")}>
+                <Button size="sm" className="h-7 px-3 text-xs" onClick={() => openSettings("automatic-downloads")}>
                   Turn on
                 </Button>
               </div>
@@ -251,7 +258,6 @@ export function Layout() {
 
         <LiveNotice />
         <DownloadQueue />
-        {settingsOpen ? <SettingsDialog initialSection={settingsOpen} onClose={() => setSettingsOpen(null)} /> : null}
       </div>
     </BrowseContext.Provider>
   );
