@@ -1,5 +1,5 @@
 import { type ComponentType, createContext, useContext, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Check, FolderOpen } from "lucide-react";
 import { api } from "@/api/client";
 import type { ImportApplied, ImportPreview, ImportReport, Quality, ScanStatus, Settings } from "@/api/types";
@@ -35,27 +35,33 @@ const BODIES: Record<Section, ComponentType> = {
 
 export function SettingsPage() {
   usePageTitle("Settings");
+  const { hash } = useLocation();
   return (
     <div className="max-w-3xl">
-      <h1 tabIndex={-1} className="text-xl font-semibold text-slate-100 focus:outline-none">
-        Settings
-      </h1>
-      <p className="mt-1 text-sm text-slate-300">Changes are saved automatically.</p>
-      <nav aria-label="Settings sections" className="mt-3">
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {SECTIONS.map(({ id, title }) => (
-            <li key={id}>
-              <Link
-                to={{ hash: id }}
-                className="rounded text-sky-200 underline-offset-2 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-              >
-                {title}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div className="mt-6 divide-y divide-slate-800 border-t border-slate-800">
+      {/* Stays at the top while the sections scroll under it. It runs into
+          the content area's padding so nothing shows above or beside it. */}
+      <div className="sticky top-0 z-10 -mx-3 -mt-3 flex flex-col gap-3 border-b border-slate-800 bg-slate-950 px-3 py-3 md:-mx-6 md:-mt-6 md:flex-row md:items-center md:gap-6 md:px-6 md:py-4">
+        <h1 tabIndex={-1} className="shrink-0 text-xl font-semibold text-slate-100 focus:outline-none">
+          Settings
+        </h1>
+        <nav aria-label="Settings sections" className="min-w-0 flex-1">
+          <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+            {SECTIONS.map(({ id, title }) => (
+              <li key={id} className="flex">
+                <Link
+                  to={{ hash: id }}
+                  aria-current={hash === `#${id}` ? "location" : undefined}
+                  className={`flex w-full items-center justify-center rounded-md border px-2 py-1.5 text-center text-xs font-medium leading-tight hover:border-slate-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 md:text-sm ${hash === `#${id}` ? "border-sky-600/60 bg-sky-600/25 text-sky-100" : "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"}`}
+                >
+                  {title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+      <p className="mt-4 text-sm text-slate-300">Changes are saved automatically.</p>
+      <div className="divide-y divide-slate-800">
         {SECTIONS.map(({ id, title }) => (
           <SettingsSection key={id} id={id} title={title} Body={BODIES[id]} />
         ))}
@@ -78,9 +84,9 @@ function SettingsSection({ id, title, Body }: { id: Section; title: string; Body
     return () => window.clearTimeout(timer);
   }, [state]);
   return (
-    <section aria-labelledby={id} className="scroll-mt-4 py-6">
+    <section aria-labelledby={id} className="py-6">
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 id={id} tabIndex={-1} className="text-base font-semibold text-slate-100 focus:outline-none">
+        <h2 id={id} tabIndex={-1} className="scroll-mt-40 text-base font-semibold text-slate-100 focus:outline-none sm:scroll-mt-32 md:scroll-mt-28">
           {title}
         </h2>
         {/* Always in the document, so screen readers announce each change. */}

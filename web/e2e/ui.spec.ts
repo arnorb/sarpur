@@ -327,5 +327,8 @@ test.describe("text contrast is at least 4.5:1", () => {
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
     await check(page);
+    // With a section's link marked as the current one.
+    await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Plex" }).click();
+    await check(page);
   });
 });
