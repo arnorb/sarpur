@@ -42,6 +42,7 @@ Last updated: 2026-12-12.
 | Wide images, hidden filters | Done | Released in `v0.2.7`. Catalogue items carry `wideUrl` (episode image, else series image; RÚV sends 960×540) and Home's wide cards use it rather than cropping the portrait. The browse filter column is hidden until the Filters button in the header shows it (remembered in the browser; the button counts active filters). |
 | Page width | Done | Released in `v0.2.8`. The page column is at most 1440 px wide, centred, so Home and the other pages don't stretch across wide screens. |
 | Home without a time range | Done | Released in `v0.2.9`. The Today / 7 days / 30 days switch is gone: each lane shows the newest of its type, and the badge counts what appeared in the last 7 days. |
+| Narrower downloads panel | Done | Released in `v0.2.10`. The downloads panel is 560 px wide at the bottom right instead of the full window width. |
 
 ### Decisions since approval
 
