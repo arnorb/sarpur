@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { House, RefreshCw, Settings } from "lucide-react";
+import { RefreshCw, Settings } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { ContentType } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -198,6 +198,7 @@ const number = (n: number) => n.toLocaleString("is-IS");
 function Sidebar() {
   const store = useStore();
   const { reset, queueOpen, setQueueOpen } = useBrowse();
+  const location = useLocation();
   const groups = useMemo(() => groupBySid(store.shows), [store.shows]);
   const perType = useMemo(() => {
     const counts: Record<ContentType, number> = { show: 0, movie_or_docu: 0, sport: 0 };
@@ -216,7 +217,8 @@ function Sidebar() {
           e.preventDefault();
           reset();
         }}
-        aria-label="Sarpur: back to Home"
+        aria-label="Sarpur: Home"
+        aria-current={location.pathname === "/" ? "page" : undefined}
         className="flex items-center gap-2.5 rounded-lg px-2 text-left text-slate-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-accent" aria-hidden>
@@ -228,10 +230,6 @@ function Sidebar() {
       </Link>
 
       <nav aria-label="Main" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 md:mx-0 md:flex-col md:gap-0.5 md:overflow-visible md:px-0 md:pb-0">
-        <NavLink to="/" end className={({ isActive }) => cn(navItem(isActive), "font-semibold text-[15px]")}>
-          <House className="h-[18px] w-[18px] shrink-0" aria-hidden />
-          Home
-        </NavLink>
         <NavHeading>Catalogue</NavHeading>
         {TYPE_NAV.map(({ type, label }) => (
           <NavLink key={type} to={TYPE_PATH[type]} className={({ isActive }) => navItem(isActive)}>

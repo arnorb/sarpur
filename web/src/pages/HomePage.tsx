@@ -38,7 +38,7 @@ export function HomePage() {
       </PageHeader>
       <div className="flex flex-col gap-8 px-4 pb-8 pt-6 md:px-7">
         {showsLoading && shows.length === 0 ? <p className="text-sm text-slate-300">Loading…</p> : null}
-        {lanes.map((lane) => (
+        {(showsLoading && shows.length === 0 ? [] : lanes).map((lane) => (
           <section key={lane.type} aria-labelledby={`lane-${lane.type}`} className="flex min-w-0 flex-col gap-3">
             <div className="flex items-center gap-2.5">
               <h2 id={`lane-${lane.type}`} className="text-[17px] font-semibold">
