@@ -124,7 +124,7 @@ export function EpisodeActions({ show, onChoose }: { show: Show; onChoose: (mode
             aria-disabled
             aria-label={`${show.displayTitle} is in the library`}
             title="In the library"
-            className={cn("relative h-8 cursor-default text-accent hover:bg-transparent", index > 0 && "w-8 px-0")}
+            className={cn("relative h-8 cursor-default border-accent text-accent hover:bg-transparent", index > 0 && "w-8 px-0")}
           >
             {index === 0 ? (
               <span className="invisible flex items-center" aria-hidden>

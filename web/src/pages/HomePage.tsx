@@ -108,7 +108,7 @@ function NewCard({ show, onChoose }: { show: Show; onChoose: (mode: "web" | "lib
           )}
         </div>
         {inLibrary ? (
-          <span title="In your library" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line-strong text-accent">
+          <span title="In your library" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-accent text-accent">
             <Check className="h-4 w-4" aria-hidden />
             <span className="sr-only">{show.displayTitle} is in your library</span>
           </span>
