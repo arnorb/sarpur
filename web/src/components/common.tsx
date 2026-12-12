@@ -199,13 +199,27 @@ export function LiveNotice() {
 export function NoticeBar({ onDismiss, className }: { onDismiss?: () => void; className?: string }) {
   const { notice, clearNotice, fail } = useStore();
   const [undoing, setUndoing] = useState(false);
+  const [held, setHeld] = useState(false);
+  // A status goes by itself (later when it has an action, such as Undo), but
+  // not while the pointer or focus is on it; an error stays until dismissed.
+  useEffect(() => {
+    if (!notice || notice.kind === "error" || held) return;
+    const timer = window.setTimeout(clearNotice, notice.action ? 10_000 : 4_000);
+    return () => window.clearTimeout(timer);
+  }, [notice, held, clearNotice]);
   if (!notice) return null;
   const action = notice.action;
   return (
     <div
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false);
+      }}
       className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm",
-        notice.kind === "error" ? "border-rose-500/50 bg-rose-950 text-rose-100" : "border-accent/40 bg-accent-soft text-slate-100",
+        "flex items-center gap-x-3 rounded-lg border px-3.5 py-2.5 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.6)]",
+        notice.kind === "error" ? "border-rose-500/50 bg-rose-950 text-rose-100" : "border-accent/40 bg-panel text-slate-100",
         className,
       )}
     >

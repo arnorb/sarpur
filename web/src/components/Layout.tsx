@@ -154,7 +154,6 @@ export function Layout() {
                 </Button>
               </div>
             ) : null}
-            <NoticeBar onDismiss={() => contentRef.current?.focus({ preventScroll: true })} />
           </div>
 
           <div ref={contentRef} tabIndex={-1} className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col focus:outline-none">
@@ -164,6 +163,10 @@ export function Layout() {
           <DownloadDock />
         </div>
 
+        {/* Notices are a toast at the top of the window. */}
+        <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4 md:left-60">
+          <NoticeBar className="pointer-events-auto w-full max-w-lg" onDismiss={() => contentRef.current?.focus({ preventScroll: true })} />
+        </div>
         <LiveNotice />
       </div>
     </BrowseContext.Provider>
